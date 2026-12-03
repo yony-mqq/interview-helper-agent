@@ -90,6 +90,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: 构建共享包 ai-engine(webapp/api-server 通过其 dist 产物解析类型与运行时)
         run: pnpm --filter @aiflow/ai-engine build
+      - name: 生成 Prisma Client(generated 目录不入库,CI 全新 checkout 需先生成)
+        run: pnpm --filter @aiflow/api-server exec prisma generate
       - name: ESLint
         run: pnpm lint
       - name: 类型检查
