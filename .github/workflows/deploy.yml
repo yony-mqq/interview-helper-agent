@@ -1,0 +1,239 @@
+name: deploy
+
+# 生产发布流水线:push main 自动触发;也可在 Actions 页面手动触发(支持只发前端/只发后端/按 tag 回滚)
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'Specs/**'
+      - '**/*.md'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: '发布范围'
+        type: choice
+        default: all
+        options:
+          - all
+          - frontend
+          - backend
+      image_tag:
+        description: '后端镜像 tag(留空=用本次 commit sha;填旧 sha=回滚,不重新构建)'
+        type: string
+        default: ''
+
+# 生产发布串行:后到的排队等待,不取消正在执行的发布
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  # build-push-action 的 type=gha 缓存需要写 actions 权限
+  actions: write
+
+env:
+  NODE_VERSION: '22'
+  # ── 前端:OSS + CDN ──
+  OSS_ENDPOINT: oss-cn-beijing.aliyuncs.com
+  OSS_BUCKET: mqq-resume
+  OSS_PREFIX: app/resume
+  WEB_URL: https://www.mqqyony.xyz/app/resume
+  VITE_BASE_PATH: /app/resume/
+  VITE_API_BASE_URL: https://api.mqqyony.xyz/api
+  # ── 后端:ACR + 轻量服务器 ──
+  ACR_REGISTRY: registry.cn-beijing.aliyuncs.com
+  ACR_IMAGE_NAME: interview-agent-api
+  API_HEALTH_URL: https://api.mqqyony.xyz/api/health
+  DEPLOY_DIR: /opt/interview-agent
+
+jobs:
+  # 缺 Secrets 时立刻失败并指出缺哪个,避免跑到一半才报错
+  preflight:
+    name: 校验 Secrets
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检查必需 Secrets 是否配置
+        env:
+          OSS_ACCESS_KEY_ID: ${{ secrets.OSS_ACCESS_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
+          ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+          ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          missing=""
+          for name in OSS_ACCESS_KEY_ID OSS_ACCESS_KEY_SECRET ACR_USERNAME ACR_PASSWORD ACR_NAMESPACE SERVER_HOST SERVER_USER SERVER_SSH_KEY; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::缺少必需 Secrets:$missing"
+            echo "请到 GitHub 仓库 Settings → Secrets and variables → Actions 配置后重跑。"
+            exit 1
+          fi
+          echo "✅ 必需 Secrets 均已配置"
+
+  quality:
+    name: 代码质量门禁
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+      - name: 构建共享包 ai-engine(webapp/api-server 通过其 dist 产物解析类型与运行时)
+        run: pnpm --filter @aiflow/ai-engine build
+      - name: ESLint
+        run: pnpm lint
+      - name: 类型检查
+        run: pnpm typecheck
+      - name: 单元测试
+        run: pnpm test
+
+  frontend:
+    name: 前端构建 + OSS 上传
+    needs: [preflight, quality]
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'frontend' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+      - name: 构建共享包 ai-engine(webapp/api-server 通过其 dist 产物解析类型与运行时)
+        run: pnpm --filter @aiflow/ai-engine build
+      - name: Vite 生产构建(VITE_BASE_PATH / VITE_API_BASE_URL 由 workflow env 注入)
+        run: pnpm --filter @aiflow/webapp build
+      - name: 校验构建产物
+        run: |
+          set -e
+          test -f apps/webapp/dist/index.html
+          grep -q "$VITE_BASE_PATH" apps/webapp/dist/index.html
+          grep -rq "api.mqqyony.xyz" apps/webapp/dist/assets
+          echo "✅ base=$VITE_BASE_PATH api=$VITE_API_BASE_URL 已正确注入"
+      - name: 配置 ossutil
+        uses: manyuanrong/setup-ossutil@v3.0
+        with:
+          endpoint: ${{ env.OSS_ENDPOINT }}
+          access-key-id: ${{ secrets.OSS_ACCESS_KEY_ID }}
+          access-key-secret: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
+      - name: 上传静态产物到 OSS
+        run: |
+          set -e
+          dest="oss://$OSS_BUCKET/$OSS_PREFIX/"
+          ossutil cp -rf apps/webapp/dist/ "$dest"
+          echo "✅ 已上传到 $dest"
+      - name: 设置缓存头(index.html 不缓存,assets 长缓存)
+        # 失败不阻断发布:也可改由 CDN 控制台的缓存规则实现同样效果
+        continue-on-error: true
+        run: |
+          base="oss://$OSS_BUCKET/$OSS_PREFIX"
+          ossutil set-meta "$base/index.html" Cache-Control:no-cache --update
+          ossutil set-meta "$base/assets/" Cache-Control:max-age=2592000 --update -r -f
+      - name: 线上首页探活
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" "$WEB_URL/index.html" || echo "000")
+          if [ "$code" = "200" ]; then
+            echo "✅ $WEB_URL/index.html 返回 200"
+          else
+            echo "::warning::首页返回 $code,可能是 CDN 缓存未刷新或域名/证书未生效"
+          fi
+
+  backend:
+    name: 后端镜像 + 服务器部署
+    needs: [preflight, quality]
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'backend' }}
+    runs-on: ubuntu-latest
+    env:
+      # 手动触发且填了 image_tag 时视为回滚:直接用已有镜像,不重新构建
+      DEPLOY_TAG: ${{ (github.event_name == 'workflow_dispatch' && inputs.image_tag) || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.image_tag == '' }}
+      - name: 登录 ACR
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.image_tag == '' }}
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.ACR_REGISTRY }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+      - name: 构建并推送镜像(latest + commit sha 双标签)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.image_tag == '' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api-server/Dockerfile
+          push: true
+          # ACR 个人版不支持 OCI attestation,关闭 provenance 避免推送失败
+          provenance: false
+          tags: |
+            ${{ env.ACR_REGISTRY }}/${{ secrets.ACR_NAMESPACE }}/${{ env.ACR_IMAGE_NAME }}:latest
+            ${{ env.ACR_REGISTRY }}/${{ secrets.ACR_NAMESPACE }}/${{ env.ACR_IMAGE_NAME }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: 同步生产 Compose 与备份脚本到服务器
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: 22
+          source: deploy/docker-compose.prod.yml,deploy/backup.sh
+          target: ${{ env.DEPLOY_DIR }}/
+          strip_components: 1
+      - name: SSH 拉取镜像并重启 api-server
+        uses: appleboy/ssh-action@v1
+        env:
+          API_IMAGE_FULL: ${{ env.ACR_REGISTRY }}/${{ secrets.ACR_NAMESPACE }}/${{ env.ACR_IMAGE_NAME }}:${{ env.DEPLOY_TAG }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: 22
+          shell: bash
+          script_stop: true
+          command_timeout: 15m
+          envs: API_IMAGE_FULL,DEPLOY_DIR
+          script: |
+            set -e
+            cd "$DEPLOY_DIR"
+            test -f .env || { echo "缺少 $DEPLOY_DIR/.env(需含 DASHSCOPE_API_KEY/ADMIN_TOKEN/POSTGRES_PASSWORD)"; exit 1; }
+            test -f docker-compose.prod.yml || { echo "scp 未同步到 docker-compose.prod.yml,请检查上一步日志"; exit 1; }
+            # Compose 与备份脚本以仓库为唯一真源
+            mv -f docker-compose.prod.yml docker-compose.yml
+            chmod +x backup.sh
+            echo "部署镜像:$API_IMAGE_FULL"
+            # shell 环境变量优先级高于 .env,compose 用本次指定的 tag 启动
+            export API_IMAGE="$API_IMAGE_FULL"
+            docker compose pull api-server
+            docker compose up -d api-server
+            echo "$API_IMAGE_FULL" > .deployed-image
+            docker image prune -f > /dev/null
+            docker compose ps
+      - name: 健康检查(公网 HTTPS)
+        run: |
+          for i in 1 2 3 4 5 6; do
+            body=$(curl -fsS -m 10 "$API_HEALTH_URL" 2>/dev/null || true)
+            case "$body" in
+              *'"status":"ok"'*)
+                echo "✅ 健康检查通过:$body"
+                exit 0
+                ;;
+            esac
+            echo "第 $i 次探活未通过(响应:${body:-空}),等待 10s 后重试..."
+            sleep 10
+          done
+          echo "::error::健康检查失败,请登录服务器执行:docker logs interview-agent-api"
+          exit 1

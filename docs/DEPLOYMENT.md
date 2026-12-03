@@ -1,6 +1,6 @@
 # interview-agent 部署与 CI/CD 方案
 
-> 状态:方案已定稿,待执行(2026-12-03)
+> 状态:方案已定稿;阶段 1-2(本地验证 + 部署资产落地)已完成,远端执行待凭据(2026-12-03)
 > 用途:在另一个会话中执行生产部署与流水线搭建,本文档自包含所需全部上下文
 
 ---
@@ -340,6 +340,60 @@ bash deploy/deploy-all.sh
 ## 十一、上线前检查清单
 
 - [ ] 服务器 Docker 环境 + `/opt/interview-agent/.env` 就绪(含 ADMIN_TOKEN)
+
+---
+
+## 十三、执行状态(2026-12-03)
+
+第十节「方案 A:GitHub Actions」已落地为仓库文件(代码在 GitHub,不再考虑方案 B)。
+**运维操作步骤、Secrets 清单、验收与回滚命令统一见 `deploy/README.md`**,本节只记录实现差异与验证结果。
+
+### 13.1 已落地文件
+
+| 文件                                | 对应章节                                                                                              |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `.github/workflows/deploy.yml`      | 十、方案 A(quality/frontend/backend 三 job + preflight Secrets 校验、并发串行、手动触发、按 tag 回滚) |
+| `deploy/docker-compose.prod.yml`    | 四、生产 Compose(CI 每次发布同步到服务器,仓库为唯一真源)                                              |
+| `deploy/nginx/api.mqqyony.xyz.conf` | 五、服务器 Nginx                                                                                      |
+| `deploy/server-init.sh`             | 三、服务器准备(幂等脚本)                                                                              |
+| `deploy/backup.sh`                  | 八、备份                                                                                              |
+| `deploy/deploy-all.sh`              | 十、方案 C 本地兜底                                                                                   |
+| `deploy/README.md`                  | 运维手册(新增)                                                                                        |
+
+### 13.2 与本方案文档的差异(实现更严格)
+
+1. Compose 的 `POSTGRES_PASSWORD` 改为 `${POSTGRES_PASSWORD:?...}`:缺失直接启动失败,不再回退默认值 `postgres`
+2. 后端按**不可变 tag**(commit sha)部署,服务器 `.deployed-image` 记录当前镜像;回滚直接用旧 sha,无需重打 `latest`(第七节的重打 tag 方式仍可用)
+3. Compose 与 backup.sh 由 CI 每次发布 scp 同步,避免服务器上手改漂移
+4. 前端构建与类型检查前先 `pnpm --filter @aiflow/ai-engine build`:全新 checkout 时 `packages/ai-engine/dist` 不存在,webapp 的 `@aiflow/ai-engine` 类型解析会失败(本地因有历史产物不会暴露)
+5. `client_max_body_size 20m`:应用侧 body 限制 10mb,nginx 默认 1m 会让知识库上传 413
+6. CDN 刷新不纳入 CI(需额外 AK 权限),改为在 CDN 控制台配置缓存规则;`ossutil set-meta` 作为尽力而为步骤,失败不阻断发布
+7. Compose 增加日志轮转(json-file 10m × 3)与 api-server 健康检查,避免小规格服务器磁盘被日志写满
+
+### 13.3 本地已验证(未触达任何远端)
+
+- ✅ `pnpm lint`(0 error)、`pnpm typecheck`(3 子包)、`pnpm test`(ai-engine 4 文件 / 58 用例)
+- ✅ 前端生产构建:`VITE_BASE_PATH=/app/resume/` 与 `VITE_API_BASE_URL=https://api.mqqyony.xyz/api` 均正确注入产物
+- ✅ 后端镜像 `docker build` 成功;镜像内含 `node_modules/.bin/prisma`、`dist/main.js`、`prisma/migrations`
+- ✅ 生产镜像实跑:`prisma migrate deploy` 通过、Prisma 连上 PostgreSQL、全部路由注册成功
+- ✅ 容器内 `/api/health` → `{"status":"ok"}`;无令牌访问 `/api/knowledge/documents` → **401**;`/api/conversations` → 200
+- ✅ `docker compose -f deploy/docker-compose.prod.yml config` 解析通过(env_file 合并、锚点展开、变量插值正确)
+- ✅ `actionlint` 校验 workflow 无告警(过程中修正了 job 级 `env` 引用 `env` 上下文、`env:` 误嵌入 `with:` 两个真实错误)
+- ✅ `bash -n` + shellcheck 校验三个 shell 脚本(0 告警)
+- ✅ `backup.sh` 端到端实测:pg_dump 产物可解压且含 8 张表、Qdrant 快照成功导出(2.1MB)、归档后自动删除容器内快照、`KEEP` 保留策略正确删除过期备份
+- ✅ `server-init.sh` 在 Debian 容器内实测:首次生成 `.env` 模板并报缺必填项、权限 600、重跑幂等不覆盖已填内容、必填项齐全时提示 ✅
+- ✅ workflow 中 SSH 部署脚本块在 Debian 容器内实测(以假 docker 替身):compose 正确重命名、`backup.sh` 加执行位、`.deployed-image` 写入本次 tag、docker 调用顺序为 pull → up -d → prune → ps;缺 `.env` 或缺 compose 时均按预期失败并给出明确原因
+- ✅ CI 前端断言原样复现通过(并借此发现:不带 `VITE_*` 变量构建的产物会被断言拦下,不会误发到生产路径)
+
+### 13.4 待执行(需要凭据与远端操作,详见 `deploy/README.md`)
+
+- [ ] 管理员鉴权代码合入 `main`(否则知识库接口公网裸奔)
+- [ ] GitHub 仓库设为 private + 配置 8 个 Secrets
+- [ ] 阿里云:ACR 命名空间与仓库、OSS/CDN 缓存规则、`api.mqqyony.xyz` 证书
+- [ ] 服务器:`server-init.sh` → 填 `.env` → `docker login` ACR → 放置 nginx 配置 → 安全组收敛
+- [ ] 推送 `main` 触发首次发布,走第十一节验收清单
+- [ ] 知识库灌入(`knowledge/` 14 个 .md)+ `backup.sh` 入 crontab
+- [ ] (后续)CORS 从 `*` 收紧为 `www.mqqyony.xyz` 白名单
 - [ ] `api.mqqyony.xyz` 证书配置,`curl https://api.mqqyony.xyz/api/health` 通过
 - [ ] 知识库经管理界面灌入完成,聊天检索命中正常
 - [ ] 前端 `/#/admin` 隐藏入口 + 令牌验证可用;未带令牌调 `/api/knowledge/documents` 返回 401

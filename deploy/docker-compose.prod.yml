@@ -1,0 +1,80 @@
+# 生产 Compose —— 对应服务器上的 /opt/interview-agent/docker-compose.yml
+# 真源在本仓库,CI 每次发布都会同步覆盖,请勿直接修改服务器上的副本。
+# 手动使用:cd /opt/interview-agent && API_IMAGE=<镜像:tag> docker compose up -d
+name: interview-agent
+
+# 限制容器日志体积,避免小规格服务器磁盘被写满
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: interview-agent-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      # 用 :? 强制要求 .env 提供密码,避免生产误用默认值 postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未设置,请写入 /opt/interview-agent/.env}
+      POSTGRES_DB: interview_agent
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d interview_agent']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
+    # 不映射端口:仅 Docker 内网可访问,公网无法直连
+
+  qdrant:
+    # 客户端锁 @qdrant/js-client-rest@1.16.2 且 checkCompatibility:false;
+    # 如需可复现的固定版本,在 .env 里设 QDRANT_IMAGE=qdrant/qdrant:v1.16.2
+    image: ${QDRANT_IMAGE:-qdrant/qdrant:latest}
+    container_name: interview-agent-qdrant
+    restart: unless-stopped
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ['CMD-SHELL', "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
+
+  api-server:
+    # CI 部署时通过 shell 环境变量指定不可变 tag(latest + git sha 双标签便于回滚)
+    image: ${API_IMAGE:-interview-agent-api:latest}
+    container_name: interview-agent-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # 容器内使用服务名,覆盖 .env 中的 localhost 地址
+      # 注意:POSTGRES_PASSWORD 请用字母数字(如 openssl rand -hex 24),含 @ : / 会破坏连接串
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未设置}@postgres:5432/interview_agent
+      QDRANT_URL: http://qdrant:6333
+      API_PORT: '3002'
+      NODE_ENV: production
+    ports:
+      # 只绑回环地址,由宿主机 nginx 反代并终结 SSL
+      - '127.0.0.1:3002:3002'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    # 入口脚本会先执行 prisma migrate deploy,启动较慢,给足 start_period
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3002/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging: *default-logging
+
+volumes:
+  postgres_data:
+  qdrant_data:

@@ -28,3 +28,9 @@ logs/
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+
+# 云凭据(严禁入库)
+AccessKey*.csv
+accesskey*.csv
+*.pem
+*.key
