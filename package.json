@@ -21,7 +21,7 @@
   },
   "lint-staged": {
     "*.{html,js,cjs,mjs,ts,tsx,css,scss,md}": [
-      "cspell lint --show-suggestions"
+      "cspell lint --show-suggestions --no-must-find-files"
     ],
     "*.{md,json}": [
       "prettier --cache --write --no-error-on-unmatched-pattern"
