@@ -18,6 +18,8 @@ const ignores = [
   '**/out/**',
   '**/build/**',
   '**/next-env.d.ts',
+  // Prisma 自动生成的客户端代码(不入库、由 prisma generate 产出),不应被 lint/格式化
+  '**/generated/**',
 ]
 
 // Workflow 前端自定义配置：根据该应用的技术栈，启用浏览器全局变量、React Hooks 和组件热更新检查。
