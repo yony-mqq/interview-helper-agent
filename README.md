@@ -92,7 +92,11 @@ pnpm --filter @aiflow/api-server knowledge:build
 pnpm --filter @aiflow/api-server knowledge:sync
 ```
 
-注意:知识库管理接口暂无鉴权(访问控制为待办),不要将应用暴露到公网。
+知识库管理接口受管理员令牌保护:
+
+- 服务端环境变量 `ADMIN_TOKEN`(未配置时管理接口全部禁用,失败关闭)
+- 前端隐藏入口:访问 `/#/admin` 输入令牌后显示"知识库管理"页签
+- 请求头 `x-admin-token` 校验,无效返回 401
 
 ## 重构进度
 
@@ -106,6 +110,7 @@ pnpm --filter @aiflow/api-server knowledge:sync
 - [x] 知识库灌入 Qdrant(Markdown 切分 + text-embedding-v3,150 块)
 - [x] 部署 Docker 化(应用镜像 + Compose 一键部署)
 - [x] 知识库管理界面(上传/更新/删除简历 .md,覆盖式入库,幂等跳过)
+- [x] 管理员权限(ADMIN_TOKEN 守卫 + #/admin 隐藏入口,失败关闭)
 - [ ] 访问控制(邮箱验证码 / 公司名登录)迁入
 - [ ] 语音(阿里云 NLS)迁入
 - [ ] MCP 服务端迁入

@@ -28,6 +28,13 @@
 - 缓存:ResponseCache(md5 键,7 天 TTL)。
 - 知识库:KnowledgeDocument(knowledgeBaseId + documentId 唯一,记录块数与内容哈希;向量在 Qdrant,删除文档需同步清理两侧)。
 
+### 管理员权限(2026-12-03 已实现)
+
+- 角色模型一期:公开(聊天)与管理员(知识库管理/缓存清理)两级;面试官访问控制待迁入后再细化。
+- `AdminGuard` 校验 `x-admin-token` 请求头与环境变量 `ADMIN_TOKEN`(时序安全比较);未配置令牌时受保护接口全部拒绝(失败关闭)。
+- 受保护接口:`/api/knowledge/documents` 全部方法、`/api/cache/clear`、`/api/admin/verify`。
+- 前端管理入口为隐藏路由 `#/admin`,令牌验证通过前不渲染管理界面。
+
 ## 数据约束
 
 - API Key 只保存安全哈希或等价保护形式，不在日志和响应中返回完整凭据。

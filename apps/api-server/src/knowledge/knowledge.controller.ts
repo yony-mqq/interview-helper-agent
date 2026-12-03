@@ -1,12 +1,14 @@
-import { Body, Controller, Delete, Get, Param, Post } from '@nestjs/common'
+import { Body, Controller, Delete, Get, Param, Post, UseGuards } from '@nestjs/common'
 
+import { AdminGuard } from '../access/admin.guard'
 import { UpsertDocumentDto } from './dto/knowledge.dto'
 import { KnowledgeService } from './knowledge.service'
 
 /**
  * 知识库文档管理接口
- * 注意:访问控制接入前,这些接口不做鉴权,不要暴露到公网。
+ * 全部接口受 AdminGuard 保护(x-admin-token 头,令牌来自环境变量 ADMIN_TOKEN)。
  */
+@UseGuards(AdminGuard)
 @Controller('knowledge/documents')
 export class KnowledgeController {
   constructor(private readonly knowledgeService: KnowledgeService) {}

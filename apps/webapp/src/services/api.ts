@@ -3,6 +3,31 @@ import type { ChatStreamEvent } from '@aiflow/ai-engine'
 import { API_BASE_URL } from '../config'
 import type { Conversation, StoredMessage } from '../types/conversation'
 import type { KnowledgeDocument } from '../types/knowledge'
+import { getAdminToken } from '../utils/admin'
+
+/** 管理员鉴权失败错误 */
+export class UnauthorizedError extends Error {
+  constructor(message = '管理员令牌无效') {
+    super(message)
+    this.name = 'UnauthorizedError'
+  }
+}
+
+// ── 管理员鉴权 ────────────────────────────────────────────
+
+/** 构造管理员请求头(令牌从 localStorage 读取) */
+function adminHeaders(): Record<string, string> {
+  const token = getAdminToken()
+  return token ? { 'x-admin-token': token } : {}
+}
+
+/** 校验管理员令牌是否有效 */
+export async function verifyAdminToken(token: string): Promise<boolean> {
+  const res = await fetch(`${API_BASE_URL}/admin/verify`, {
+    headers: { 'x-admin-token': token },
+  })
+  return res.ok
+}
 
 /** SSE 流式聊天客户端 */
 export async function streamChat(
@@ -81,21 +106,23 @@ export async function deleteConversation(conversationId: string, userId: string)
 
 // ── 知识库文档管理 ────────────────────────────────────────
 
-/** 获取知识库文档列表 */
+/** 获取知识库文档列表(需管理员令牌) */
 export async function fetchKnowledgeDocuments(): Promise<KnowledgeDocument[]> {
-  const res = await fetch(`${API_BASE_URL}/knowledge/documents`)
+  const res = await fetch(`${API_BASE_URL}/knowledge/documents`, { headers: adminHeaders() })
+  if (res.status === 401) throw new UnauthorizedError()
   if (!res.ok) throw new Error(`获取知识库文档失败: ${res.status}`)
   const data = (await res.json()) as { documents?: KnowledgeDocument[] }
   return data.documents ?? []
 }
 
-/** 上传/更新文档(覆盖式),返回内容是否有变化 */
+/** 上传/更新文档(覆盖式,需管理员令牌),返回内容是否有变化 */
 export async function uploadKnowledgeDocument(name: string, content: string): Promise<{ changed: boolean }> {
   const res = await fetch(`${API_BASE_URL}/knowledge/documents`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...adminHeaders() },
     body: JSON.stringify({ name, content }),
   })
+  if (res.status === 401) throw new UnauthorizedError()
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { message?: string } | null
     throw new Error(body?.message ?? `上传失败: ${res.status}`)
@@ -104,10 +131,12 @@ export async function uploadKnowledgeDocument(name: string, content: string): Pr
   return { changed: data.changed ?? true }
 }
 
-/** 删除文档及其向量 */
+/** 删除文档及其向量(需管理员令牌) */
 export async function deleteKnowledgeDocument(id: string): Promise<boolean> {
   const res = await fetch(`${API_BASE_URL}/knowledge/documents/${encodeURIComponent(id)}`, {
     method: 'DELETE',
+    headers: adminHeaders(),
   })
+  if (res.status === 401) throw new UnauthorizedError()
   return res.ok
 }

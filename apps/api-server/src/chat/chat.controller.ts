@@ -1,6 +1,7 @@
-import { Body, Controller, NotFoundException, Post, Req, Res } from '@nestjs/common'
+import { Body, Controller, NotFoundException, Post, Req, Res, UseGuards } from '@nestjs/common'
 import type { Request, Response } from 'express'
 
+import { AdminGuard } from '../access/admin.guard'
 import { CacheService } from './cache.service'
 import { ChatService } from './chat.service'
 import { ChatDto } from './dto/chat.dto'
@@ -37,6 +38,8 @@ export class ChatController {
       return
     }
 
+    // SSE 响应显式 200(Nest 对 POST 默认 201)
+    res.status(200)
     res.setHeader('Content-Type', 'text/event-stream')
     res.setHeader('Cache-Control', 'no-cache')
     res.setHeader('Connection', 'keep-alive')
@@ -109,7 +112,8 @@ export class ChatController {
   }
 }
 
-/** 缓存管理接口 */
+/** 缓存管理接口(管理员专用) */
+@UseGuards(AdminGuard)
 @Controller('cache')
 export class CacheController {
   constructor(private readonly cacheService: CacheService) {}

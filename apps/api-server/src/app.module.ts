@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
 
+import { AccessModule } from './access/access.module'
 import { ChatModule } from './chat/chat.module'
 import { ConversationModule } from './conversation/conversation.module'
 import { HealthController } from './health.controller'
@@ -18,6 +19,7 @@ import { PrismaModule } from './prisma/prisma.module'
     ChatModule,
     ConversationModule,
     KnowledgeModule,
+    AccessModule,
   ],
   controllers: [HealthController],
 })

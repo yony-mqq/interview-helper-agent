@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 
-import { deleteKnowledgeDocument, fetchKnowledgeDocuments, uploadKnowledgeDocument } from '../services/api'
+import { deleteKnowledgeDocument, fetchKnowledgeDocuments, UnauthorizedError, uploadKnowledgeDocument } from '../services/api'
 import type { KnowledgeDocument } from '../types/knowledge'
+import { useAdminStore } from './adminStore'
 
 const MAX_FILE_SIZE = 500 * 1024 // 500KB,与后端限制一致
 
@@ -22,6 +23,12 @@ interface KnowledgeState {
   clearMessage: () => void
 }
 
+/** 鉴权失效统一处理:提示 + 退出管理模式 */
+function handleUnauthorized(set: (partial: Partial<KnowledgeState>) => void): void {
+  useAdminStore.getState().logout()
+  set({ message: { type: 'error', text: '管理员令牌无效,请通过 #/admin 重新验证' } })
+}
+
 /** 知识库文档管理状态 */
 export const useKnowledgeStore = create<KnowledgeState>()((set, get) => ({
   documents: [],
@@ -36,7 +43,11 @@ export const useKnowledgeStore = create<KnowledgeState>()((set, get) => ({
       set({ documents })
     } catch (error) {
       console.error('[knowledgeStore] load error:', error)
-      set({ message: { type: 'error', text: '加载文档列表失败' } })
+      if (error instanceof UnauthorizedError) {
+        handleUnauthorized(set)
+      } else {
+        set({ message: { type: 'error', text: '加载文档列表失败' } })
+      }
     } finally {
       set({ isLoading: false })
     }
@@ -73,6 +84,11 @@ export const useKnowledgeStore = create<KnowledgeState>()((set, get) => ({
         }
       } catch (error) {
         console.error(`[knowledgeStore] upload ${file.name} error:`, error)
+        if (error instanceof UnauthorizedError) {
+          set({ uploading: [] })
+          handleUnauthorized(set)
+          return
+        }
         errors.push(`${file.name}(${error instanceof Error ? error.message : '失败'})`)
       }
     }
@@ -96,7 +112,15 @@ export const useKnowledgeStore = create<KnowledgeState>()((set, get) => ({
     const target = get().documents.find(d => d.id === id)
     if (!target) return
 
-    const success = await deleteKnowledgeDocument(id)
+    let success = false
+    try {
+      success = await deleteKnowledgeDocument(id)
+    } catch (error) {
+      if (error instanceof UnauthorizedError) {
+        handleUnauthorized(set)
+        return
+      }
+    }
     if (success) {
       set(state => ({
         documents: state.documents.filter(d => d.id !== id),
