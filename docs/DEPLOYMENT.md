@@ -371,6 +371,7 @@ bash deploy/deploy-all.sh
 7. CDN 刷新不纳入 CI(需额外 AK 权限),改为在 CDN 控制台配置缓存规则;`ossutil set-meta` 作为尽力而为步骤,失败不阻断发布
 8. Compose 增加日志轮转(json-file 10m × 3)与 api-server 健康检查,避免小规格服务器磁盘被日志写满
 9. `eslint.config.js` 忽略 `**/generated/**`:Prisma 生成的客户端代码不入库、由 `prisma generate` 产出,不应被 ESLint/prettier 检查。生成文件的格式/行尾不符合项目规范,`prisma generate` 之后本地与 CI 的 `pnpm lint` 都会报错(CI 报 `Delete ␍`,本地报 `Delete ⏎`),首次 CI 运行即暴露,已修复
+10. 前端 OSS 上传改为**直连下载 ossutil 1.7.19 二进制**(阿里云 CDN),不再用 `manyuanrong/setup-ossutil@v3.0`:该 action 用 `node16` 运行时,GitHub 已逐步淘汰 node16,存在随时失效风险;直连方式无第三方依赖、版本可锁定。已验证 zip 内为有效的 x86-64 静态链接二进制(GitHub runner 为 amd64)
 
 ### 13.3 本地已验证(未触达任何远端)
 
