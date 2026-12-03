@@ -366,9 +366,10 @@ bash deploy/deploy-all.sh
 2. 后端按**不可变 tag**(commit sha)部署,服务器 `.deployed-image` 记录当前镜像;回滚直接用旧 sha,无需重打 `latest`(第七节的重打 tag 方式仍可用)
 3. Compose 与 backup.sh 由 CI 每次发布 scp 同步,避免服务器上手改漂移
 4. 前端构建与类型检查前先 `pnpm --filter @aiflow/ai-engine build`:全新 checkout 时 `packages/ai-engine/dist` 不存在,webapp 的 `@aiflow/ai-engine` 类型解析会失败(本地因有历史产物不会暴露)
-5. `client_max_body_size 20m`:应用侧 body 限制 10mb,nginx 默认 1m 会让知识库上传 413
-6. CDN 刷新不纳入 CI(需额外 AK 权限),改为在 CDN 控制台配置缓存规则;`ossutil set-meta` 作为尽力而为步骤,失败不阻断发布
-7. Compose 增加日志轮转(json-file 10m × 3)与 api-server 健康检查,避免小规格服务器磁盘被日志写满
+5. `quality` 门禁在类型检查前先 `pnpm --filter @aiflow/api-server exec prisma generate`:`src/generated/prisma` 被 gitignore 不入库,CI 全新 checkout 缺 Prisma Client 会让 api-server 类型检查报几十个 TS2339/TS2307(本地因有历史生成物不会暴露)。首次 CI 运行即暴露此问题,已修复
+6. `client_max_body_size 20m`:应用侧 body 限制 10mb,nginx 默认 1m 会让知识库上传 413
+7. CDN 刷新不纳入 CI(需额外 AK 权限),改为在 CDN 控制台配置缓存规则;`ossutil set-meta` 作为尽力而为步骤,失败不阻断发布
+8. Compose 增加日志轮转(json-file 10m × 3)与 api-server 健康检查,避免小规格服务器磁盘被日志写满
 
 ### 13.3 本地已验证(未触达任何远端)
 
@@ -384,6 +385,7 @@ bash deploy/deploy-all.sh
 - ✅ `server-init.sh` 在 Debian 容器内实测:首次生成 `.env` 模板并报缺必填项、权限 600、重跑幂等不覆盖已填内容、必填项齐全时提示 ✅
 - ✅ workflow 中 SSH 部署脚本块在 Debian 容器内实测(以假 docker 替身):compose 正确重命名、`backup.sh` 加执行位、`.deployed-image` 写入本次 tag、docker 调用顺序为 pull → up -d → prune → ps;缺 `.env` 或缺 compose 时均按预期失败并给出明确原因
 - ✅ CI 前端断言原样复现通过(并借此发现:不带 `VITE_*` 变量构建的产物会被断言拦下,不会误发到生产路径)
+- ✅ 模拟 CI 环境(无 `.env`/`DATABASE_URL`)验证 `prisma generate` 可离线生成 Client,随后 `pnpm typecheck` 三子包全部通过
 
 ### 13.4 待执行(需要凭据与远端操作,详见 `deploy/README.md`)
 
