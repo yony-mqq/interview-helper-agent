@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.cspellcache
+
+# Build outputs
+dist/
+build/
+coverage/
+.next/
+.nuxt/
+.output/
+.turbo/
+*.tsbuildinfo
+
+# Runtime
+logs/
+*.log
+.DS_Store
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Editor directories
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

@@ -1,0 +1,26 @@
+{
+  "name": "@aiflow/ai-engine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI 引擎:LLM/Embedding/Retriever/对话编排,框架无关,不依赖 NestJS/React/Prisma",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@langchain/core": "1.5.1",
+    "@langchain/langgraph": "1.7.6",
+    "@langchain/openai": "1.8.6",
+    "@qdrant/js-client-rest": "1.16.2",
+    "zod": "4.6.7"
+  }
+}

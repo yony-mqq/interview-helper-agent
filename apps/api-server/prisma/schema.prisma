@@ -1,0 +1,113 @@
+// interview-agent 权威数据模型(单一 schema 来源)
+// 从源项目 SQLite schema 迁移到 PostgreSQL
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+model Conversation {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  title     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  messages Message[]
+  summary  ConversationSummary?
+
+  @@index([userId])
+  @@map("conversations")
+}
+
+model Message {
+  id             Int      @id @default(autoincrement())
+  conversationId String   @map("conversation_id")
+  role           Role
+  content        String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([createdAt])
+  @@map("messages")
+}
+
+enum Role {
+  user
+  assistant
+  system
+}
+
+model ConversationSummary {
+  conversationId String   @id @map("conversation_id")
+  summary        String
+  messageCount   Int      @default(0) @map("message_count")
+  tokenCount     Int      @default(0) @map("token_count")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@map("conversation_summaries")
+}
+
+model AccessVerificationCode {
+  id           String @id @default(uuid())
+  email        String
+  code         String
+  expiresAt    BigInt @map("expires_at")
+  attemptCount Int    @default(0) @map("attempt_count")
+  createdAt    BigInt @map("created_at")
+
+  @@index([email])
+  @@map("access_verification_codes")
+}
+
+model InterviewerAccess {
+  id            String  @id @default(uuid())
+  email         String? @unique
+  companyDomain String? @map("company_domain")
+  companyName   String? @map("company_name")
+  sessionToken  String  @unique @map("session_token")
+  expiresAt     BigInt  @map("expires_at")
+  verifiedAt    BigInt  @map("verified_at")
+  lastAccessAt  BigInt? @map("last_access_at")
+  ip            String?
+  ua            String?
+
+  @@index([sessionToken])
+  @@index([companyName])
+  @@map("interviewer_access")
+}
+
+model ResponseCache {
+  queryHash String   @id @map("query_hash")
+  query     String
+  response  String
+  model     String
+  hitCount  Int      @default(1) @map("hit_count")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("response_cache")
+}
+
+model KnowledgeDocument {
+  id              String   @id @default(uuid())
+  knowledgeBaseId String   @map("knowledge_base_id")
+  documentId      String   @map("document_id")
+  name            String
+  chunkCount      Int      @default(0) @map("chunk_count")
+  contentHash     String?  @map("content_hash")
+  uploadedAt      DateTime @default(now()) @map("uploaded_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([knowledgeBaseId, documentId])
+  @@index([knowledgeBaseId])
+  @@map("knowledge_documents")
+}

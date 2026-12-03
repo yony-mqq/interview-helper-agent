@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/.turbo
+.git
+.env
+.env.*
+!.env.example
+**/.DS_Store
+docs
+Specs
+自动化测试图片
