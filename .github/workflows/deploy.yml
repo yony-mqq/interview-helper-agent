@@ -124,25 +124,33 @@ jobs:
           grep -q "$VITE_BASE_PATH" apps/webapp/dist/index.html
           grep -rq "api.mqqyony.xyz" apps/webapp/dist/assets
           echo "✅ base=$VITE_BASE_PATH api=$VITE_API_BASE_URL 已正确注入"
-      - name: 配置 ossutil
-        uses: manyuanrong/setup-ossutil@v3.0
-        with:
-          endpoint: ${{ env.OSS_ENDPOINT }}
-          access-key-id: ${{ secrets.OSS_ACCESS_KEY_ID }}
-          access-key-secret: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
+      - name: 安装 ossutil(直连阿里云 CDN,规避第三方 action 的 node16 运行时风险)
+        run: |
+          set -e
+          curl -fsSL -o /tmp/ossutil.zip https://gosspublic.alicdn.com/ossutil/1.7.19/ossutil-v1.7.19-linux-amd64.zip
+          unzip -q -o /tmp/ossutil.zip -d /tmp
+          chmod +x /tmp/ossutil-v1.7.19-linux-amd64/ossutil
+          sudo mv /tmp/ossutil-v1.7.19-linux-amd64/ossutil /usr/local/bin/ossutil
+          ossutil --version
       - name: 上传静态产物到 OSS
+        env:
+          OSS_ACCESS_KEY_ID: ${{ secrets.OSS_ACCESS_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
         run: |
           set -e
           dest="oss://$OSS_BUCKET/$OSS_PREFIX/"
-          ossutil cp -rf apps/webapp/dist/ "$dest"
+          ossutil cp -rf apps/webapp/dist/ "$dest" -e "$OSS_ENDPOINT" -i "$OSS_ACCESS_KEY_ID" -k "$OSS_ACCESS_KEY_SECRET"
           echo "✅ 已上传到 $dest"
       - name: 设置缓存头(index.html 不缓存,assets 长缓存)
         # 失败不阻断发布:也可改由 CDN 控制台的缓存规则实现同样效果
         continue-on-error: true
+        env:
+          OSS_ACCESS_KEY_ID: ${{ secrets.OSS_ACCESS_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
         run: |
           base="oss://$OSS_BUCKET/$OSS_PREFIX"
-          ossutil set-meta "$base/index.html" Cache-Control:no-cache --update
-          ossutil set-meta "$base/assets/" Cache-Control:max-age=2592000 --update -r -f
+          ossutil set-meta "$base/index.html" Cache-Control:no-cache --update -e "$OSS_ENDPOINT" -i "$OSS_ACCESS_KEY_ID" -k "$OSS_ACCESS_KEY_SECRET"
+          ossutil set-meta "$base/assets/" Cache-Control:max-age=2592000 --update -r -f -e "$OSS_ENDPOINT" -i "$OSS_ACCESS_KEY_ID" -k "$OSS_ACCESS_KEY_SECRET"
       - name: 线上首页探活
         run: |
           code=$(curl -s -o /dev/null -w "%{http_code}" "$WEB_URL/index.html" || echo "000")
