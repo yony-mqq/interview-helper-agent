@@ -370,6 +370,7 @@ bash deploy/deploy-all.sh
 6. `client_max_body_size 20m`:应用侧 body 限制 10mb,nginx 默认 1m 会让知识库上传 413
 7. CDN 刷新不纳入 CI(需额外 AK 权限),改为在 CDN 控制台配置缓存规则;`ossutil set-meta` 作为尽力而为步骤,失败不阻断发布
 8. Compose 增加日志轮转(json-file 10m × 3)与 api-server 健康检查,避免小规格服务器磁盘被日志写满
+9. `eslint.config.js` 忽略 `**/generated/**`:Prisma 生成的客户端代码不入库、由 `prisma generate` 产出,不应被 ESLint/prettier 检查。生成文件的格式/行尾不符合项目规范,`prisma generate` 之后本地与 CI 的 `pnpm lint` 都会报错(CI 报 `Delete ␍`,本地报 `Delete ⏎`),首次 CI 运行即暴露,已修复
 
 ### 13.3 本地已验证(未触达任何远端)
 
@@ -386,6 +387,7 @@ bash deploy/deploy-all.sh
 - ✅ workflow 中 SSH 部署脚本块在 Debian 容器内实测(以假 docker 替身):compose 正确重命名、`backup.sh` 加执行位、`.deployed-image` 写入本次 tag、docker 调用顺序为 pull → up -d → prune → ps;缺 `.env` 或缺 compose 时均按预期失败并给出明确原因
 - ✅ CI 前端断言原样复现通过(并借此发现:不带 `VITE_*` 变量构建的产物会被断言拦下,不会误发到生产路径)
 - ✅ 模拟 CI 环境(无 `.env`/`DATABASE_URL`)验证 `prisma generate` 可离线生成 Client,随后 `pnpm typecheck` 三子包全部通过
+- ✅ `eslint.config.js` 忽略 `**/generated/**` 后:`pnpm lint` 0 error、生成文件被跳过、`pnpm typecheck` 不受影响(tsc 仍正常解析生成类型)
 
 ### 13.4 待执行(需要凭据与远端操作,详见 `deploy/README.md`)
 
