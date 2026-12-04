@@ -219,7 +219,12 @@ jobs:
           script: |
             set -e
             cd "$DEPLOY_DIR"
-            test -f .env || { echo "缺少 $DEPLOY_DIR/.env(需含 DASHSCOPE_API_KEY/ADMIN_TOKEN/POSTGRES_PASSWORD)"; exit 1; }
+            # 从 GitHub Secrets 动态生成服务器上的 .env 文件
+            cat > .env << EOF
+            DASHSCOPE_API_KEY=${{ secrets.DASHSCOPE_API_KEY }}
+            ADMIN_TOKEN=${{ secrets.ADMIN_TOKEN }}
+            POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
+            EOF
             test -f docker-compose.prod.yml || { echo "scp 未同步到 docker-compose.prod.yml,请检查上一步日志"; exit 1; }
             # Compose 与备份脚本以仓库为唯一真源
             mv -f docker-compose.prod.yml docker-compose.yml
