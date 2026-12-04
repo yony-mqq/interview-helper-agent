@@ -35,14 +35,14 @@ push main / Actions 手动触发
 
 ### 1. GitHub 仓库 Secrets(仓库 → Settings → Secrets and variables → Actions)
 
-| Secret                                        | 说明                                                                         |
-| --------------------------------------------- | ---------------------------------------------------------------------------- |
-| `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` | 上传前端产物到 bucket `mqq-resume`,建议用只有该 bucket 写权限的 RAM 子账号   |
-| `ACR_USERNAME` / `ACR_PASSWORD`               | 推镜像到 `registry.cn-beijing.aliyuncs.com`(ACR 控制台设置固定密码)          |
-| `ACR_NAMESPACE`                               | ACR 命名空间名,镜像最终为 `<registry>/<namespace>/interview-agent-api:<tag>` |
-| `SERVER_HOST`                                 | 轻量服务器公网 IP 或域名                                                     |
-| `SERVER_USER`                                 | SSH 用户,需能执行 `docker`(在 docker 组内或用 root)                          |
-| `SERVER_SSH_KEY`                              | 该用户的 SSH **私钥**全文(含首尾 BEGIN/END 行)                               |
+| Secret                                        | 说明                                                                                         |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` | 上传前端产物到 bucket `mqq-resume`,建议用只有该 bucket 写权限的 RAM 子账号                   |
+| `ACR_USERNAME` / `ACR_PASSWORD`               | 推镜像到 `crpi-xzi35ij8xy0sbok4.cn-beijing.personal.cr.aliyuncs.com`(ACR 控制台设置固定密码) |
+| `ACR_NAMESPACE`                               | ACR 命名空间名,镜像最终为 `<registry>/<namespace>/interview-agent-api:<tag>`                 |
+| `SERVER_HOST`                                 | 轻量服务器公网 IP 或域名                                                                     |
+| `SERVER_USER`                                 | SSH 用户,需能执行 `docker`(在 docker 组内或用 root)                                          |
+| `SERVER_SSH_KEY`                              | 该用户的 SSH **私钥**全文(含首尾 BEGIN/END 行)                                               |
 
 仓库必须是 **private**(简历数据与授权限制)。域名、bucket、路径等常量写在 `deploy.yml` 顶部 `env:`,换环境改那里。
 
@@ -63,7 +63,7 @@ ssh root@<服务器IP>
 bash /root/server-init.sh          # 幂等,可重复执行
 vi /opt/interview-agent/.env       # 填 DASHSCOPE_API_KEY / ADMIN_TOKEN / POSTGRES_PASSWORD
 # ADMIN_TOKEN 与 POSTGRES_PASSWORD 建议:openssl rand -hex 24
-docker login --username=<阿里云账号> registry.cn-beijing.aliyuncs.com   # 必须用 CI 的同一个 SSH 用户
+docker login --username=<阿里云账号> crpi-xzi35ij8xy0sbok4.cn-beijing.personal.cr.aliyuncs.com   # 必须用 CI 的同一个 SSH 用户
 cp deploy/nginx/api.mqqyony.xyz.conf /etc/nginx/conf.d/ && nginx -t && systemctl reload nginx
 ```
 
@@ -100,7 +100,7 @@ cp deploy/nginx/api.mqqyony.xyz.conf /etc/nginx/conf.d/ && nginx -t && systemctl
 ssh <用户>@<服务器IP>
 cd /opt/interview-agent
 cat .deployed-image                                   # 看当前在跑哪个镜像
-export API_IMAGE=registry.cn-beijing.aliyuncs.com/<ns>/interview-agent-api:<旧 sha>
+export API_IMAGE=crpi-xzi35ij8xy0sbok4.cn-beijing.personal.cr.aliyuncs.com/<ns>/interview-agent-api:<旧 sha>
 docker compose up -d api-server
 ```
 

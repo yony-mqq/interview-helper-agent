@@ -43,7 +43,7 @@ env:
   VITE_BASE_PATH: /app/resume/
   VITE_API_BASE_URL: https://api.mqqyony.xyz/api
   # ── 后端:ACR + 轻量服务器 ──
-  ACR_REGISTRY: registry.cn-beijing.aliyuncs.com
+  ACR_REGISTRY: crpi-xzi35ij8xy0sbok4.cn-beijing.personal.cr.aliyuncs.com
   ACR_IMAGE_NAME: interview-agent-api
   API_HEALTH_URL: https://api.mqqyony.xyz/api/health
   DEPLOY_DIR: /opt/interview-agent

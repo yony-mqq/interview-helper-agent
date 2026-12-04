@@ -6,7 +6,7 @@ set -euo pipefail
 
 DEPLOY_DIR="${DEPLOY_DIR:-/opt/interview-agent}"
 BACKUP_DIR="${BACKUP_DIR:-/backup}"
-ACR_REGISTRY="${ACR_REGISTRY:-registry.cn-beijing.aliyuncs.com}"
+ACR_REGISTRY="${ACR_REGISTRY:-crpi-xzi35ij8xy0sbok4.cn-beijing.personal.cr.aliyuncs.com}"
 
 echo "[init] 1/4 检查 Docker 环境"
 if ! command -v docker >/dev/null 2>&1; then

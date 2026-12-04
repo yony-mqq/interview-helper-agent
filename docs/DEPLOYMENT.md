@@ -176,8 +176,8 @@ server {
 
 ```bash
 # 方式一(推荐):镜像由本地/CI 推到 ACR,服务器只 pull
-docker login --username=<阿里云账号> registry.cn-beijing.aliyuncs.com
-# /opt/interview-agent/.env 里设置 API_IMAGE=registry.cn-beijing.aliyuncs.com/<命名空间>/interview-agent-api:<tag>
+docker login --username=<阿里云账号> crpi-xzi35ij8xy0sbok4.cn-beijing.personal.cr.aliyuncs.com
+# /opt/interview-agent/.env 里设置 API_IMAGE=crpi-xzi35ij8xy0sbok4.cn-beijing.personal.cr.aliyuncs.com/<命名空间>/interview-agent-api:<tag>
 cd /opt/interview-agent && docker compose up -d
 
 # 方式二:服务器上构建(需要服务器把代码拉下来)
@@ -296,7 +296,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
-          registry: registry.cn-beijing.aliyuncs.com
+          registry: crpi-xzi35ij8xy0sbok4.cn-beijing.personal.cr.aliyuncs.com
           username: ${{ secrets.ACR_USERNAME }}
           password: ${{ secrets.ACR_PASSWORD }}
       - uses: docker/build-push-action@v6
@@ -305,8 +305,8 @@ jobs:
           file: apps/api-server/Dockerfile
           push: true
           tags: |
-            registry.cn-beijing.aliyuncs.com/${{ secrets.ACR_NAMESPACE }}/interview-agent-api:latest
-            registry.cn-beijing.aliyuncs.com/${{ secrets.ACR_NAMESPACE }}/interview-agent-api:${{ github.sha }}
+            crpi-xzi35ij8xy0sbok4.cn-beijing.personal.cr.aliyuncs.com/${{ secrets.ACR_NAMESPACE }}/interview-agent-api:latest
+            crpi-xzi35ij8xy0sbok4.cn-beijing.personal.cr.aliyuncs.com/${{ secrets.ACR_NAMESPACE }}/interview-agent-api:${{ github.sha }}
       - uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.SERVER_HOST }}

@@ -116,4 +116,9 @@ pnpm --filter @aiflow/api-server knowledge:sync
 - [ ] MCP 服务端迁入
 - [ ] 简历页与数字人组件迁入
 
-工程规范见 [AGENTS.md](./AGENTS.md) 与 [ENGINEERING.md](./ENGINEERING.md);选型分析见 [docs/TECH-SELECTION.md](./docs/TECH-SELECTION.md)。
+工程规范见 [AGENTS.md](./AGENTS.md) 与 [ENGINEERING.md](./ENGINEERING.md)。
+
+- 技术选型分析:[docs/TECH-SELECTION.md](./docs/TECH-SELECTION.md)
+- 部署与 CI/CD 方案:[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)
+- 测试体系:[docs/TESTING.md](./docs/TESTING.md)
+- E2E 参考实现拆解:[docs/E2E-REFERENCE.md](./docs/E2E-REFERENCE.md)

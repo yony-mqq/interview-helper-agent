@@ -28,7 +28,7 @@ OSS_BUCKET="${OSS_BUCKET:-mqq-resume}"
 OSS_PREFIX="${OSS_PREFIX:-app/resume}"
 VITE_BASE_PATH="${VITE_BASE_PATH:-/app/resume/}"
 VITE_API_BASE_URL="${VITE_API_BASE_URL:-https://api.mqqyony.xyz/api}"
-ACR_REGISTRY="${ACR_REGISTRY:-registry.cn-beijing.aliyuncs.com}"
+ACR_REGISTRY="${ACR_REGISTRY:-crpi-xzi35ij8xy0sbok4.cn-beijing.personal.cr.aliyuncs.com}"
 API_HEALTH_URL="${API_HEALTH_URL:-https://api.mqqyony.xyz/api/health}"
 DEPLOY_DIR="${DEPLOY_DIR:-/opt/interview-agent}"
 # 本机若是 Apple Silicon,必须交叉编译出服务器架构的镜像
