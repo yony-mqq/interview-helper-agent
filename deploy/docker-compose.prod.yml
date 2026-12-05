@@ -29,6 +29,8 @@ services:
       retries: 10
     logging: *default-logging
     # 不映射端口:仅 Docker 内网可访问,公网无法直连
+    networks:
+      - interview-agent-network
 
   qdrant:
     # 客户端锁 @qdrant/js-client-rest@1.16.2 且 checkCompatibility:false;
@@ -44,6 +46,8 @@ services:
       timeout: 3s
       retries: 10
     logging: *default-logging
+    networks:
+      - interview-agent-network
 
   api-server:
     # CI 部署时通过 shell 环境变量指定不可变 tag(latest + git sha 双标签便于回滚)
@@ -74,6 +78,8 @@ services:
       retries: 3
       start_period: 60s
     logging: *default-logging
+    networks:
+      - interview-agent-network
   
   nginx:
     image: nginx:1.25-alpine
