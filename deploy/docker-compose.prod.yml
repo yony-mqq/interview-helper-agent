@@ -85,6 +85,8 @@ services:
     volumes:
       # 挂载你代码仓库里的 nginx 配置
       - ./nginx/api.mqqyony.xyz.conf:/etc/nginx/conf.d/default.conf:ro
+       # 2. 👇 新增这一行：将宿主机的验证目录挂载到容器内
+      - /var/www/certbot:/var/www/certbot:ro
       # 挂载 SSL 证书（后续用 certbot 申请后放在这里）
       - ./nginx/ssl:/etc/nginx/ssl:ro
       # 挂载日志
