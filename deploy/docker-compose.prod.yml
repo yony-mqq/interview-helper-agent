@@ -90,7 +90,7 @@ services:
       # 挂载 SSL 证书（后续用 certbot 申请后放在这里）
       - /opt/interview-agent/nginx/ssl:/etc/nginx/ssl:ro
       # 挂载日志
-      - ./nginx/logs:/var/log/nginx
+      - /opt/interview-agent/nginx/logs:/var/log/nginx
     depends_on:
       - api-server
     networks:
