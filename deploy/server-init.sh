@@ -1,3 +1,4 @@
+
 #!/usr/bin/env bash
 # 服务器一次性初始化(幂等,可重复执行):Docker + 目录 + .env 模板。
 # 用法:把本文件传到服务器后以 root 执行   bash server-init.sh
@@ -69,9 +70,13 @@ cat <<TIP
 ──────────────── 后续手动步骤 ────────────────
 1) 拉取镜像需要登录 ACR(必须用 CI 部署时的同一个 SSH 用户执行,凭据存到该用户的 ~/.docker/config.json):
      docker login --username=<阿里云账号> $ACR_REGISTRY
-2) 配置 nginx 站点(证书放 /etc/nginx/ssl/):
-     cp deploy/nginx/api.mqqyony.xyz.conf /etc/nginx/conf.d/
-     nginx -t && systemctl reload nginx
+2) 配置 nginx 站点(已改为容器化接管,不再手动 cp 到 /etc/nginx):
+     - 站点配置与证书都由仓库 deploy/nginx/ 提供,CI 每次发布同步到 /opt/interview-agent/nginx/,
+       再由 docker compose 挂载进 nginx 容器并启动,无需在本机 nginx 里 reload。
+     - 证书放仓库 deploy/nginx/ssl/ 下的 api.mqqyony.xyz.pem 与 .key(容器内映射到 /etc/nginx/ssl/)。
+     - 上线前先释放宿主机 80 / 443,避免与 nginx 容器端口冲突:
+         systemctl stop nginx && systemctl disable nginx   # 宝塔环境请在面板里停止 Nginx 服务
+     - Nginx 由 CI 启动;若需手动验证:cd /opt/interview-agent && docker compose up -d nginx
 3) 云安全组仅开放 80 / 443 / 22(22 建议限制来源 IP);确认 Postgres/Qdrant 端口未对公网开放。
 4) 备份定时任务:
      chmod +x $DEPLOY_DIR/backup.sh

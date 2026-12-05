@@ -74,7 +74,7 @@ jobs:
             echo "请到 GitHub 仓库 Settings → Secrets and variables → Actions 配置后重跑。"
             exit 1
           fi
-          echo "✅ 必需 Secrets 均已配置"
+          echo "必需 Secrets 均已配置"
 
   quality:
     name: 代码质量门禁
@@ -123,7 +123,7 @@ jobs:
           test -f apps/webapp/dist/index.html
           grep -q "$VITE_BASE_PATH" apps/webapp/dist/index.html
           grep -rq "api.mqqyony.xyz" apps/webapp/dist/assets
-          echo "✅ base=$VITE_BASE_PATH api=$VITE_API_BASE_URL 已正确注入"
+          echo "base=$VITE_BASE_PATH api=$VITE_API_BASE_URL 已正确注入"
       - name: 安装 ossutil(直连阿里云 CDN,规避第三方 action 的 node16 运行时风险)
         run: |
           set -e
@@ -140,7 +140,7 @@ jobs:
           set -e
           dest="oss://$OSS_BUCKET/$OSS_PREFIX/"
           ossutil cp -rf apps/webapp/dist/ "$dest" -e "$OSS_ENDPOINT" -i "$OSS_ACCESS_KEY_ID" -k "$OSS_ACCESS_KEY_SECRET"
-          echo "✅ 已上传到 $dest"
+          echo "已上传到 $dest"
       - name: 设置缓存头(index.html 不缓存,assets 长缓存)
         # 失败不阻断发布:也可改由 CDN 控制台的缓存规则实现同样效果
         continue-on-error: true
@@ -155,13 +155,13 @@ jobs:
         run: |
           code=$(curl -s -o /dev/null -w "%{http_code}" "$WEB_URL/index.html" || echo "000")
           if [ "$code" = "200" ]; then
-            echo "✅ $WEB_URL/index.html 返回 200"
+            echo "$WEB_URL/index.html 返回 200"
           else
             echo "::warning::首页返回 $code,可能是 CDN 缓存未刷新或域名/证书未生效"
           fi
 
   backend:
-    name: 后端镜像 + 服务器部署
+    name: 后端镜像 + Nginx + 服务器部署
     needs: [preflight, quality]
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'backend' }}
     runs-on: ubuntu-latest
@@ -193,17 +193,31 @@ jobs:
             ${{ env.ACR_REGISTRY }}/${{ secrets.ACR_NAMESPACE }}/${{ env.ACR_IMAGE_NAME }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: 同步生产 Compose 与备份脚本到服务器
+
+      # =====================================================================
+      # 【改动点 1】同步清单新增 deploy/nginx/ 目录
+      # 原来只同步 docker-compose.prod.yml 和 backup.sh,Nginx 配置从没上过服务器。
+      # 加上 deploy/nginx/ 后,配合 strip_components: 1,服务器会拿到
+      # /opt/interview-agent/nginx/api.mqqyony.xyz.conf
+      # 正好对应 docker-compose.prod.yml 里 nginx 服务挂载的 ./nginx/...conf
+      # =====================================================================
+      - name: 同步生产配置(Compose + 备份脚本 + Nginx)到服务器
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: 22
-          source: deploy/docker-compose.prod.yml,deploy/backup.sh
+          source: deploy/docker-compose.prod.yml,deploy/backup.sh,deploy/nginx/
           target: ${{ env.DEPLOY_DIR }}/
           strip_components: 1
-      - name: SSH 拉取镜像并重启 api-server
+
+      # =====================================================================
+      # 【改动点 2】SSH 脚本里增加 Nginx 拉起 + 配置自检
+      # docker-compose.prod.yml 已加入 nginx 服务,这里先起后端再起 Nginx,
+      # 并用容器内的 nginx -t 校验挂载配置,配置写错时不会把线上打挂。
+      # =====================================================================
+      - name: SSH 拉取镜像并重启 api-server + nginx
         uses: appleboy/ssh-action@v1
         env:
           API_IMAGE_FULL: ${{ env.ACR_REGISTRY }}/${{ secrets.ACR_NAMESPACE }}/${{ env.ACR_IMAGE_NAME }}:${{ env.DEPLOY_TAG }}
@@ -235,15 +249,27 @@ jobs:
             docker compose pull api-server
             docker compose up -d api-server
             echo "$API_IMAGE_FULL" > .deployed-image
+
+            # ===== 【改动点 2 开始】Nginx 纳入 CI 接管 =====
+            # 校验 Nginx 配置目录确实同步到了服务器(与 compose 里挂载路径一致)
+            test -d nginx || { echo "scp 未同步到 deploy/nginx/,请检查【改动点 1】"; exit 1; }
+            # 拉取 nginx 官方镜像并(重新)启动,使挂载的最新配置生效
+            docker compose pull nginx
+            docker compose up -d nginx
+            # 用容器内 nginx -t 对挂载进来的配置做语法自检,失败即中断发布
+            docker compose exec -T nginx nginx -t
+            # ===== 【改动点 2 结束】 =====
+
             docker image prune -f > /dev/null
             docker compose ps
+
       - name: 健康检查(公网 HTTPS)
         run: |
           for i in 1 2 3 4 5 6; do
             body=$(curl -fsS -m 10 "$API_HEALTH_URL" 2>/dev/null || true)
             case "$body" in
               *'"status":"ok"'*)
-                echo "✅ 健康检查通过:$body"
+                echo "健康检查通过:$body"
                 exit 0
                 ;;
             esac

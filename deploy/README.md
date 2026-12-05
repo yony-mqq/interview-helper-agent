@@ -5,15 +5,15 @@
 
 ## 一、文件清单
 
-| 文件                              | 作用                                                                                    | 谁在用         |
-| --------------------------------- | --------------------------------------------------------------------------------------- | -------------- |
-| `../.github/workflows/deploy.yml` | 生产发布流水线:质量门禁 → 前端上 OSS / 后端推 ACR → SSH 重启 → 健康检查                 | GitHub Actions |
-| `docker-compose.prod.yml`         | 生产 Compose 真源,CI 每次发布同步为服务器上的 `/opt/interview-agent/docker-compose.yml` | 服务器         |
-| `nginx/api.mqqyony.xyz.conf`      | nginx 站点配置:SSL 终结 + `/api/` 反代 + SSE 关缓冲 + 20m 上传体积                      | 服务器         |
-| `server-init.sh`                  | 服务器一次性初始化(幂等):装 Docker、建目录、生成 `.env` 模板、检查必填项                | 服务器         |
-| `backup.sh`                       | PostgreSQL 逻辑备份 + Qdrant 集合快照,各保留最近 14 份                                  | 服务器 crontab |
-| `deploy-all.sh`                   | 方案 C:本地一键部署兜底,链路与 CI 完全一致                                              | 本机           |
-| `deploy.local.env`                | (不入库)本地部署脚本的密钥与服务器地址                                                  | 本机           |
+| 文件                              | 作用                                                                                            | 谁在用         |
+| --------------------------------- | ----------------------------------------------------------------------------------------------- | -------------- |
+| `../.github/workflows/deploy.yml` | 生产发布流水线:质量门禁 → 前端上 OSS / 后端推 ACR → SSH 重启 → 健康检查                         | GitHub Actions |
+| `docker-compose.prod.yml`         | 生产 Compose 真源,CI 每次发布同步为服务器上的 `/opt/interview-agent/docker-compose.yml`         | 服务器         |
+| `nginx/api.mqqyony.xyz.conf`      | nginx 站点配置:SSL 终结 + `/api/` 反代 + SSE 关缓冲 + 20m 上传体积;由 compose 挂载进 nginx 容器 | 服务器(容器)   |
+| `server-init.sh`                  | 服务器一次性初始化(幂等):装 Docker、建目录、生成 `.env` 模板、检查必填项                        | 服务器         |
+| `backup.sh`                       | PostgreSQL 逻辑备份 + Qdrant 集合快照,各保留最近 14 份                                          | 服务器 crontab |
+| `deploy-all.sh`                   | 方案 C:本地一键部署兜底,链路与 CI 完全一致                                                      | 本机           |
+| `deploy.local.env`                | (不入库)本地部署脚本的密钥与服务器地址                                                          | 本机           |
 
 ## 二、发布链路
 
@@ -24,7 +24,8 @@ push main / Actions 手动触发
       ├─ quality    pnpm lint + typecheck + test(失败即中止,不发版)
       ├─ frontend   Vite 构建(VITE_BASE_PATH / VITE_API_BASE_URL)→ ossutil 上传 OSS → 缓存头 → 首页探活
       └─ backend    docker build → 推 ACR(latest + commit sha 双 tag)
-                    → scp compose/backup.sh → ssh: compose pull + up -d api-server
+                    → scp compose/backup.sh/nginx/ → ssh: compose pull + up -d api-server nginx
+                    → nginx 容器由 compose 挂载站点配置启动(SSL 终结 + /api/ 反代)
                     → curl https://api.mqqyony.xyz/api/health 探活(最多重试 6 次)
 ```
 
@@ -51,7 +52,7 @@ push main / Actions 手动触发
 - ACR 个人版:创建命名空间(建议私有)+ 镜像仓库 `interview-agent-api`。
 - OSS:bucket `mqq-resume`,endpoint `oss-cn-beijing`,前端产物路径 `app/resume/`;建议开启静态网站托管并由 CDN(`www.mqqyony.xyz`)回源。
 - CDN 缓存规则:`/app/resume/index.html` 设为不缓存或跟随源站,`/app/resume/assets/*` 可长缓存(产物文件名带 hash)。
-- 证书:为 `api.mqqyony.xyz` 申请免费证书,下载 nginx 版,放到服务器 `/etc/nginx/ssl/api.mqqyony.xyz.pem` 与 `.key`。
+- 证书:为 `api.mqqyony.xyz` 申请免费证书,下载 nginx 版,放到仓库 `deploy/nginx/ssl/` 下的 `api.mqqyony.xyz.pem` 与 `.key`(CI 同步后由 compose 挂载进 nginx 容器的 `/etc/nginx/ssl/`)。
 - 安全组:只开 80 / 443 / 22(22 建议限制来源 IP);**不要**开放 5432 / 6333。
 
 ### 3. 服务器初始化
@@ -64,7 +65,9 @@ bash /root/server-init.sh          # 幂等,可重复执行
 vi /opt/interview-agent/.env       # 填 DASHSCOPE_API_KEY / ADMIN_TOKEN / POSTGRES_PASSWORD
 # ADMIN_TOKEN 与 POSTGRES_PASSWORD 建议:openssl rand -hex 24
 docker login --username=<阿里云账号> crpi-xzi35ij8xy0sbok4.cn-beijing.personal.cr.aliyuncs.com   # 必须用 CI 的同一个 SSH 用户
-cp deploy/nginx/api.mqqyony.xyz.conf /etc/nginx/conf.d/ && nginx -t && systemctl reload nginx
+# Nginx 已容器化接管:配置由 CI 同步、由 compose 挂载并启动,不再手动 cp 到 /etc/nginx。
+# 上线前先释放宿主机 80 / 443,停掉宝塔面板或系统自带的 nginx,避免与 nginx 容器端口冲突:
+systemctl stop nginx && systemctl disable nginx    # 宝塔环境请在面板里停止 Nginx 服务
 ```
 
 `POSTGRES_PASSWORD` 只用字母数字(如 hex 串),含 `@ : /` 会破坏 Compose 里拼接的连接串。
@@ -144,15 +147,16 @@ bash deploy/deploy-all.sh backend      # 只发后端
 
 ## 八、常见问题
 
-| 现象                                         | 原因与处理                                                                                                                   |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 流水线 preflight 失败                        | 按报错提示补齐 Secrets                                                                                                       |
-| `pnpm install --frozen-lockfile` 失败        | `pnpm-lock.yaml` 与 `package.json` 不同步,本地改依赖后忘了提交锁文件                                                         |
-| 推 ACR 报 `denied`                           | 命名空间名不对,或 ACR 密码不是「固定密码」而是临时令牌                                                                       |
-| 服务器 `docker compose pull` 报 unauthorized | 部署用户没执行过 `docker login`,或登录用的不是同一个 SSH 用户                                                                |
-| 健康检查一直失败                             | `docker logs interview-agent-api` 看:多为 `.env` 缺 `DASHSCOPE_API_KEY`、`POSTGRES_PASSWORD` 含特殊字符、或证书/nginx 未生效 |
-| 前端页面 404 或资源 403                      | OSS 路径与 `VITE_BASE_PATH` 不一致;检查产物是否在 `oss://mqq-resume/app/resume/` 下                                          |
-| 发版后页面还是旧的                           | CDN 缓存了 `index.html`,去 CDN 控制台刷新该 URL,或把缓存规则设为跟随源站                                                     |
-| 上传大文档报 413                             | nginx `client_max_body_size` 太小,本目录配置已设为 20m,确认服务器上用的是这份                                                |
-| 流式回答卡住不出字                           | nginx 未关 `proxy_buffering`,或走了别的反代层                                                                                |
-| 服务器内存不足容器被杀                       | 升配到 2C4G,或给 qdrant 加内存限制并加 swap                                                                                  |
+| 现象                                           | 原因与处理                                                                                                                   |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 流水线 preflight 失败                          | 按报错提示补齐 Secrets                                                                                                       |
+| `pnpm install --frozen-lockfile` 失败          | `pnpm-lock.yaml` 与 `package.json` 不同步,本地改依赖后忘了提交锁文件                                                         |
+| 推 ACR 报 `denied`                             | 命名空间名不对,或 ACR 密码不是「固定密码」而是临时令牌                                                                       |
+| 服务器 `docker compose pull` 报 unauthorized   | 部署用户没执行过 `docker login`,或登录用的不是同一个 SSH 用户                                                                |
+| nginx 容器起不来报 `port is already allocated` | 宿主机 80/443 被宝塔或系统 nginx 占用:先 `systemctl stop nginx && systemctl disable nginx` 再 `docker compose up -d nginx`   |
+| 健康检查一直失败                               | `docker logs interview-agent-api` 看:多为 `.env` 缺 `DASHSCOPE_API_KEY`、`POSTGRES_PASSWORD` 含特殊字符、或证书/nginx 未生效 |
+| 前端页面 404 或资源 403                        | OSS 路径与 `VITE_BASE_PATH` 不一致;检查产物是否在 `oss://mqq-resume/app/resume/` 下                                          |
+| 发版后页面还是旧的                             | CDN 缓存了 `index.html`,去 CDN 控制台刷新该 URL,或把缓存规则设为跟随源站                                                     |
+| 上传大文档报 413                               | nginx `client_max_body_size` 太小,本目录配置已设为 20m,确认服务器上用的是这份                                                |
+| 流式回答卡住不出字                             | nginx 未关 `proxy_buffering`,或走了别的反代层                                                                                |
+| 服务器内存不足容器被杀                         | 升配到 2C4G,或给 qdrant 加内存限制并加 swap                                                                                  |

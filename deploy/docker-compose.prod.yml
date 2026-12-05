@@ -74,6 +74,29 @@ services:
       retries: 3
       start_period: 60s
     logging: *default-logging
+  
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: interview-agent-nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # 挂载你代码仓库里的 nginx 配置
+      - ./nginx/api.mqqyony.xyz.conf:/etc/nginx/conf.d/default.conf:ro
+      # 挂载 SSL 证书（后续用 certbot 申请后放在这里）
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      # 挂载日志
+      - ./nginx/logs:/var/log/nginx
+    depends_on:
+      - api-server
+    networks:
+      - interview-agent-network
+
+networks:
+  interview-agent-network:
+    driver: bridge
 
 volumes:
   postgres_data:
