@@ -1,3 +1,4 @@
+
 name: deploy
 
 # 生产发布流水线:push main 自动触发;也可在 Actions 页面手动触发(支持只发前端/只发后端/按 tag 回滚)
@@ -170,6 +171,14 @@ jobs:
       DEPLOY_TAG: ${{ (github.event_name == 'workflow_dispatch' && inputs.image_tag) || github.sha }}
     steps:
       - uses: actions/checkout@v4
+      # =====================================================================
+      # 【改动点 0 · 跨架构构建】Mac(M 系列)本地推的是 arm64,轻量服务器是 amd64,
+      # 直接跑会报 OCI runtime exec failed / exit status 126。
+      # 这里引入 QEMU 模拟器 + Buildx,强制云端构建出 linux/amd64 镜像。
+      # =====================================================================
+      - name: 设置 QEMU(跨架构构建模拟器)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.image_tag == '' }}
+        uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.image_tag == '' }}
       - name: 登录 ACR
@@ -186,6 +195,8 @@ jobs:
           context: .
           file: apps/api-server/Dockerfile
           push: true
+          # 强制输出 x86_64(amd64)架构,匹配阿里云轻量服务器,修复 arm64 导致的 126 报错
+          platforms: linux/amd64
           # ACR 个人版不支持 OCI attestation,关闭 provenance 避免推送失败
           provenance: false
           tags: |
@@ -216,6 +227,8 @@ jobs:
       # 【改动点 2】SSH 脚本里增加 Nginx 拉起 + 配置自检
       # docker-compose.prod.yml 已加入 nginx 服务,这里先起后端再起 Nginx,
       # 并用容器内的 nginx -t 校验挂载配置,配置写错时不会把线上打挂。
+      # 【改动点 3】移除 ssh-action@v1 已废弃的 shell / script_stop 参数,
+      # 消除日志顶部的 Unexpected input(s) 'shell','script_stop' 警告。
       # =====================================================================
       - name: SSH 拉取镜像并重启 api-server + nginx
         uses: appleboy/ssh-action@v1
@@ -226,8 +239,6 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: 22
-          shell: bash
-          script_stop: true
           command_timeout: 15m
           envs: API_IMAGE_FULL,DEPLOY_DIR
           script: |
