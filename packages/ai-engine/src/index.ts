@@ -5,9 +5,11 @@
 
 // LLM 与模型路由
 export { createChatModel } from './llm/chatModel'
+export { classifyIntent, intentThought, parseIntentCategory } from './llm/intent'
+export type { IntentCategory, IntentResult } from './llm/intent'
 export { classifyComplexity, selectModel } from './llm/modelRouter'
 export type { Complexity } from './llm/modelRouter'
-export { buildSystemPrompt, SYSTEM_PROMPT } from './llm/systemPrompt'
+export { buildSystemPrompt, NO_CONTEXT_REPLY, OFF_TOPIC_REPLY, SOCIAL_REPLY, SYSTEM_PROMPT } from './llm/systemPrompt'
 
 // 对话编排(LangGraph)
 export { runInterviewAgent } from './graph/interviewGraph'

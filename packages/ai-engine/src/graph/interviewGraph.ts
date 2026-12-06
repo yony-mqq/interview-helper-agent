@@ -1,60 +1,50 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 
 import { createChatModel } from '../llm/chatModel'
-import { buildSystemPrompt } from '../llm/systemPrompt'
+import { classifyIntent, type IntentCategory } from '../llm/intent'
+import { buildSystemPrompt, NO_CONTEXT_REPLY, OFF_TOPIC_REPLY, SOCIAL_REPLY } from '../llm/systemPrompt'
 import { retrieveRelevantChunks } from '../rag'
 import type { ChatInput, ChatStreamEvent } from '../types/chatEvents'
 
 /**
  * LangGraph 编排的面试问答流水线:
- *   think(意图分析)→ retrieve(知识库检索)→ answer(流式生成)
- * think + retrieve 走图执行,answer 单独流式输出以支持逐字返回。
- * 记忆(历史窗口 + 摘要)与模型路由结果由调用方注入。
+ *   think(意图分类)→ [resume_related] retrieve(知识库检索)→ answer(严格依据资料流式生成)
+ *
+ * 防幻觉设计:
+ * 1. social / off_topic 直接走固定话术,不检索、不调用生成模型
+ * 2. 检索无命中时直接返回固定兜底话术,不再让模型"自由发挥"
+ * 3. 回答模型只允许依据检索到的资料,并要求标注引用编号
  */
 const InterviewState = Annotation.Root({
   question: Annotation<string>,
   thought: Annotation<string>,
+  category: Annotation<IntentCategory>,
   context: Annotation<string>,
+  topScore: Annotation<number>,
 })
 
 type InterviewStateType = typeof InterviewState.State
 
 const graph = new StateGraph(InterviewState)
   .addNode('think', async (state: InterviewStateType) => {
-    // 用轻量模型做意图分析,产出可展示的 thought
-    const classifier = createChatModel({
-      model: process.env.LLM_MODEL_FAST ?? 'qwen-flash',
-      temperature: 0.2,
-    })
-    let thought = '分析面试官问题,准备检索知识库'
-    try {
-      const result = await classifier.invoke([
-        {
-          role: 'system',
-          content: '你是面试助手。用一句简短中文说明这个问题的考察点和回答思路,不超过 40 字。',
-        },
-        { role: 'user', content: state.question },
-      ])
-      const text = typeof result.content === 'string' ? result.content : ''
-      if (text.trim()) thought = text.trim()
-    } catch (error) {
-      console.warn('[ai-engine] think node failed:', error)
-    }
-    return { thought }
+    const intent = await classifyIntent(state.question)
+    return { thought: intent.thought, category: intent.category }
   })
   .addNode('retrieve', async (state: InterviewStateType) => {
     const chunks = await retrieveRelevantChunks(state.question, 5)
     const context = chunks.map((chunk, index) => `[${index + 1}] ${chunk.title}\n${chunk.content}`).join('\n\n')
-    return { context }
+    return { context, topScore: chunks[0]?.score ?? 0 }
+  })
+  .addConditionalEdges('think', state => (state.category === 'resume_related' ? 'retrieve' : END), {
+    retrieve: 'retrieve',
+    [END]: END,
   })
   .addEdge(START, 'think')
-  .addEdge('think', 'retrieve')
   .addEdge('retrieve', END)
   .compile()
 
 /**
  * 执行一次完整的面试问答,产出 SSE 事件流。
- * 调用方通过 input 注入记忆上下文与路由模型。
  */
 export async function* runInterviewAgent(input: ChatInput): AsyncGenerator<ChatStreamEvent> {
   yield { type: 'thought', content: '分析面试官问题,准备检索知识库', step: 1 }
@@ -64,7 +54,9 @@ export async function* runInterviewAgent(input: ChatInput): AsyncGenerator<ChatS
     state = await graph.invoke({
       question: input.question,
       thought: '',
+      category: 'resume_related',
       context: '',
+      topScore: 0,
     })
   } catch (error) {
     console.error('[ai-engine] graph invoke failed:', error)
@@ -73,20 +65,38 @@ export async function* runInterviewAgent(input: ChatInput): AsyncGenerator<ChatS
   }
 
   yield { type: 'thought', content: state.thought, step: 2 }
+
+  // ── 非简历类问题:固定话术,不检索、不生成 ────────────────
+  if (state.category !== 'resume_related') {
+    const reply = state.category === 'social' ? SOCIAL_REPLY : OFF_TOPIC_REPLY
+    yield { type: 'content', content: reply }
+    yield { type: 'done' }
+    return
+  }
+
   yield { type: 'tool_call', name: 'knowledge_search', input: input.question }
+
+  // ── 检索无命中:固定兜底,禁止模型自由回答 ────────────────
+  if (!state.context) {
+    yield { type: 'tool_result', name: 'knowledge_search', output: '未检索到相关内容，返回固定兜底话术' }
+    yield { type: 'content', content: NO_CONTEXT_REPLY }
+    yield { type: 'done' }
+    return
+  }
+
   yield {
     type: 'tool_result',
     name: 'knowledge_search',
-    output: state.context ? '检索到相关文档片段' : '未检索到相关内容',
+    output: `检索到相关文档片段（最高相似度 ${state.topScore.toFixed(2)}）`,
   }
 
-  const systemContent = buildSystemPrompt({
-    summary: input.summary,
-    context: state.context,
-    hasNoContext: !state.context,
+  // ── 严格依据资料生成:低温度 + 引用要求 ──────────────────
+  const systemContent = buildSystemPrompt({ summary: input.summary, context: state.context })
+  const model = createChatModel({
+    ...(input.model ? { model: input.model } : {}),
+    temperature: 0.15,
   })
 
-  const model = createChatModel(input.model ? { model: input.model } : {})
   try {
     const stream = await model.stream([
       { role: 'system', content: systemContent },

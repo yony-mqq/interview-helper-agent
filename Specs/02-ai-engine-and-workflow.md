@@ -69,3 +69,14 @@
 - **模型路由**:`classifyComplexity` 规则分类(问候/简单确认 → qwen-flash,其余 → qwen-plus)。
 - **响应缓存**:api-server `CacheService`(md5 键,7 天 TTL,追问类问题不缓存),命中时以 `cache_lookup` 事件快速回放。
 - **部署**:应用多阶段 Dockerfile(`pnpm deploy --prod` 产物)+ Compose `--profile app`;api-server 入口先 `prisma migrate deploy`;nginx 反代 `/api` 并关闭 SSE 缓冲。
+
+### 防幻觉策略(2026-12-06)
+
+知识库回答必须可由检索资料支撑,四层约束:
+
+1. **意图分流**:`classifyIntent` 将输入分为 `resume_related` / `social` / `off_topic`;后两类直接返回固定话术,不检索、不调用生成模型。
+2. **无依据兜底**:检索无命中时直接返回固定话术(`NO_CONTEXT_REPLY`),不再调用回答模型;禁止"结合对话历史自由发挥"。
+3. **严格生成约束**:System Prompt 限定只能使用【知识库资料】,关键结论须标注 `[n]` 引用;回答模型 temperature 0.15;历史对话只用于理解上下文,不能作为事实来源。
+4. **检索阈值**:`RAG_SCORE_THRESHOLD` 默认 0.5;当前 embedding 相关分数集中在 0.45-0.55,阈值调整需配合评测集,避免过滤有效资料或引入噪声。
+
+配套:`CACHE_KEY_VERSION` 带版本盐,提示词/检索策略变更后旧缓存自动失效;检索事件输出最高相似度,便于观察与调参。

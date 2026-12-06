@@ -57,15 +57,21 @@ export interface RetrievedChunk {
 
 /**
  * 按问题检索知识库片段。
- * 向量库不可用或无命中时返回空数组,由上层决定是否降级为无上下文回答。
+ * 相似度阈值默认 0.5(可用 RAG_SCORE_THRESHOLD 调整),低于阈值视为无依据;
+ * 向量库不可用或无命中时返回空数组,由上层返回固定兜底话术。
  */
-export async function retrieveRelevantChunks(query: string, topK = 5): Promise<RetrievedChunk[]> {
+export async function retrieveRelevantChunks(
+  query: string,
+  topK = 5,
+  threshold = Number(process.env.RAG_SCORE_THRESHOLD ?? '0.5')
+): Promise<RetrievedChunk[]> {
   try {
     const results: RetrievalResult[] = await getRetriever().retrieve({
       query,
       knowledgeBaseIds: [knowledgeBaseId()],
       mode: 'vector',
       topK,
+      threshold,
     })
     return results.map(result => ({
       title: (result.metadata?.documentName as string) ?? result.documentId,
