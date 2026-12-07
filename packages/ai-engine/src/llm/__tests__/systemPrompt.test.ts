@@ -9,15 +9,21 @@ describe('SYSTEM_PROMPT 防幻觉约束', () => {
     expect(SYSTEM_PROMPT).toContain('禁止编造')
   })
 
-  it('资料不足时使用固定兜底话术', () => {
-    expect(SYSTEM_PROMPT).toContain(NO_CONTEXT_REPLY)
+  it('暂时停用资料不足时的固定兜底话术', () => {
+    expect(SYSTEM_PROMPT).not.toContain(NO_CONTEXT_REPLY)
   })
 })
 
 describe('buildSystemPrompt', () => {
-  it('只拼接摘要与知识库资料', () => {
-    const prompt = buildSystemPrompt({ summary: '历史摘要', context: '[1] 接送列表架构' })
+  it('拼接摘要、任务指令与知识库资料', () => {
+    const prompt = buildSystemPrompt({
+      summary: '历史摘要',
+      context: '[1] 接送列表架构',
+      taskInstruction: '综合全部资料整理自我介绍',
+    })
     expect(prompt).toContain('【历史对话摘要】')
+    expect(prompt).toContain('【本次任务】')
+    expect(prompt).toContain('综合全部资料整理自我介绍')
     expect(prompt).toContain('【知识库资料】')
     expect(prompt).toContain('[1] 接送列表架构')
   })

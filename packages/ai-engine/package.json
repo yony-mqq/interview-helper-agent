@@ -9,7 +9,8 @@
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsc -p tsconfig.build.json --watch",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval:resume": "pnpm build && if [ -f ../../.env ]; then node --env-file=../../.env dist/knowledge/source/retriever-evaluator-demo.js; else node dist/knowledge/source/retriever-evaluator-demo.js; fi"
   },
   "devDependencies": {
     "@types/node": "22.20.7",

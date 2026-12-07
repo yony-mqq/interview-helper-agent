@@ -23,3 +23,6 @@ export type { FulltextSearchProvider } from './retriever'
 // 文档灌入
 export { ingestDocument } from './ingest'
 export type { IngestDocumentInput, IngestOptions, IngestResult } from './ingest'
+
+// 知识库检索质量评测
+export * from './evaluation'

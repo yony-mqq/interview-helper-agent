@@ -1,0 +1,358 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "resume-rag-v1",
+  "sourceDocument": "马倩倩-简历优化版.md",
+  "description": "基于马倩倩简历的 RAG 检索与回答质量评测集。answerable=false 的用例用于验证资料不足时是否明确拒答，而不是编造答案。",
+  "evidencePolicy": {
+    "match": "substring",
+    "description": "expectedEvidence 均为源文档原文片段。Hit@K 可在至少一条证据被召回时记为命中；证据级 Recall@K 应统计已召回证据占全部预期证据的比例。"
+  },
+  "cases": [
+    {
+      "id": "profile-target-role",
+      "category": "profile",
+      "question": "你想找什么方向的工作？期望在哪个城市？",
+      "answerable": true,
+      "expectedEvidence": ["AI 全栈开发工程师 / 前端工程师", "期望城市：北京"],
+      "referenceAnswer": "我的目标方向是 AI 全栈开发工程师或前端工程师，期望城市是北京。"
+    },
+    {
+      "id": "skills-frontend",
+      "category": "skills",
+      "question": "你的前端技术栈怎么样？React、Vue 和跨端开发都做过吗？",
+      "answerable": true,
+      "expectedEvidence": ["熟练 React + TypeScript", "掌握 Vue2/Vue3", "uni‑app跨端开发", "熟悉微信/支付宝小程序、RAX一码多端"],
+      "referenceAnswer": "我熟练使用 React 和 TypeScript，也掌握 Vue2/Vue3、uni-app 跨端开发，以及微信、支付宝小程序和 RAX 一码多端。"
+    },
+    {
+      "id": "skills-performance",
+      "category": "skills",
+      "question": "性能优化方面你掌握哪些手段？",
+      "answerable": true,
+      "expectedEvidence": ["掌握SSR服务端渲染落地与调优", "擅长预渲染、接口拆分、分屏加载等性能手段", "主导核心链路秒开率专项治理"],
+      "referenceAnswer": "我掌握 SSR 服务端渲染落地与调优，也常用预渲染、接口拆分、分屏加载等手段，并主导过核心链路秒开率专项治理。"
+    },
+    {
+      "id": "skills-stability",
+      "category": "skills",
+      "question": "前端稳定性监控和故障定位你做过什么？",
+      "answerable": true,
+      "expectedEvidence": ["搭建前端稳定性监控告警体系", "具备告警规则设计", "源码定位工具建设经验"],
+      "referenceAnswer": "我从 0 到 1 搭建过前端稳定性监控告警体系，具备告警规则设计经验，也建设过基于 SourceMap 的 JS Error 源码定位工具。"
+    },
+    {
+      "id": "skills-engineering",
+      "category": "skills",
+      "question": "你在 Monorepo 和前端工程化方面有哪些实践？",
+      "answerable": true,
+      "expectedEvidence": [
+        "掌握 pnpm Workspace + Turborepo Monorepo",
+        "ESLint/Prettier/Husky/Commitlint/Changesets",
+        "自研项目脚手架CLI并封装AI Skill"
+      ],
+      "referenceAnswer": "我掌握 pnpm Workspace 和 Turborepo Monorepo，熟练使用 ESLint、Prettier、Husky、Commitlint、Changesets，还自研过项目脚手架 CLI 并封装 AI Skill。"
+    },
+    {
+      "id": "skills-ai-engineering",
+      "category": "skills",
+      "question": "你的 AI 工程化能力具体包括哪些？",
+      "answerable": true,
+      "expectedEvidence": [
+        "掌握RAG检索增强、SSE流式渲染、Agent记忆机制、DAG工作流编排引擎设计",
+        "熟练使用Codex / Claude Code AI编码工具",
+        "落地harness研发范式"
+      ],
+      "referenceAnswer": "我有 AI Agent 全栈实践，掌握 RAG 检索增强、SSE 流式渲染、Agent 记忆机制和 DAG 工作流编排引擎设计，也熟练使用 Codex、Claude Code，并落地过业务 Skill 和 harness 研发范式。"
+    },
+    {
+      "id": "skills-fullstack",
+      "category": "skills",
+      "question": "除了前端，你能独立完成服务端和部署吗？",
+      "answerable": true,
+      "expectedEvidence": ["掌握Node.js / NestJS服务端", "可独立完成AI应用全栈开发、部署及线上运营"],
+      "referenceAnswer": "我掌握 Node.js 和 NestJS 服务端开发，可以独立完成 AI 应用的全栈开发、部署以及线上运营。"
+    },
+    {
+      "id": "interview-project-background",
+      "category": "interview-project",
+      "question": "你为什么做 AI 智能面试助手？它解决什么问题？",
+      "answerable": true,
+      "expectedEvidence": ["为解决面试准备低效问题", "构建基于个人知识库的RAG面试Agent", "实现第一人称多轮模拟面试问答"],
+      "referenceAnswer": "我做这个项目是为了解决面试准备低效的问题。它基于个人知识库构建 RAG 面试 Agent，可以实现第一人称、多轮模拟面试问答。"
+    },
+    {
+      "id": "interview-project-architecture",
+      "category": "interview-project",
+      "question": "AI 智能面试助手的整体架构是怎么划分的？",
+      "answerable": true,
+      "expectedEvidence": ["拆分为Web前端、API服务、AI引擎三层", "AI引擎框架无关，可被多上层服务复用"],
+      "referenceAnswer": "项目拆成 Web 前端、API 服务和 AI 引擎三层。AI 引擎不依赖具体上层框架，可以被多个服务复用。"
+    },
+    {
+      "id": "interview-project-rag",
+      "category": "interview-project",
+      "question": "面试助手的 RAG 检索和防幻觉是怎么实现的？",
+      "answerable": true,
+      "expectedEvidence": [
+        "基于LangChain/LangGraph实现对话编排",
+        "封装LLM调用、文本向量化、Qdrant向量检索",
+        "通过知识库语义检索注入上下文，抑制模型幻觉"
+      ],
+      "referenceAnswer": "项目使用 LangChain/LangGraph 编排对话，封装了 LLM 调用、文本向量化和 Qdrant 检索，再把知识库检索结果注入上下文，从而抑制模型幻觉并生成结构化回答。"
+    },
+    {
+      "id": "interview-project-memory",
+      "category": "interview-project",
+      "question": "长轮次面试对话的记忆是怎么处理的？",
+      "answerable": true,
+      "expectedEvidence": ["滑动窗口+摘要混合记忆机制", "在Token预算约束下压缩对话上下文", "保障长轮次对话连贯性"],
+      "referenceAnswer": "我设计了滑动窗口加摘要的混合记忆机制，在 Token 预算约束下压缩对话上下文，保证长轮次对话的连贯性。"
+    },
+    {
+      "id": "interview-project-streaming",
+      "category": "interview-project",
+      "question": "面试助手的流式输出和推理过程可视化怎么做的？",
+      "answerable": true,
+      "expectedEvidence": ["前端基于SSE实现流式输出与推理链路可视化", "Agent决策过程可观测调试"],
+      "referenceAnswer": "前端基于 SSE 实现流式输出和推理链路可视化，让 Agent 的决策过程可以被观察和调试。"
+    },
+    {
+      "id": "interview-project-storage-deploy",
+      "category": "interview-project",
+      "question": "面试助手的数据持久化和部署用了哪些技术？",
+      "answerable": true,
+      "expectedEvidence": ["Prisma完成会话消息数据持久化", "向量数据存入Qdrant", "Docker Compose编排中间件与服务，实现一键部署"],
+      "referenceAnswer": "会话和消息数据通过 Prisma 持久化，向量数据存入 Qdrant，中间件和服务由 Docker Compose 编排，支持一键部署。"
+    },
+    {
+      "id": "engine-project-purpose",
+      "category": "engine-project",
+      "question": "这个类扣子或 Dify 的 AI 应用引擎项目的目标是什么？舍弃了哪些能力？",
+      "answerable": true,
+      "expectedEvidence": ["为理解LLM工作流编排底层原理", "自研轻量级DAG执行内核", "舍弃多租户、复杂可视化编辑器等能力"],
+      "referenceAnswer": "这个项目是为了理解 LLM 工作流编排的底层原理，自研轻量级 DAG 执行内核。第一期聚焦引擎执行逻辑，舍弃了多租户和复杂可视化编辑器等能力。"
+    },
+    {
+      "id": "engine-project-package",
+      "category": "engine-project",
+      "question": "AI 工作流引擎的包形态和使用场景是怎样的？",
+      "answerable": true,
+      "expectedEvidence": ["零上层框架依赖纯TS引擎包", "tsup打包CJS/ESM双格式", "支持编排调试、网页运行、开放API三类执行场景"],
+      "referenceAnswer": "它是零上层框架依赖的纯 TypeScript 引擎包，使用 tsup 打包 CJS 和 ESM 两种格式，支持编排调试、网页运行和开放 API 三类执行场景。"
+    },
+    {
+      "id": "engine-project-dag",
+      "category": "engine-project",
+      "question": "DAG 执行引擎如何处理拓扑排序、循环和条件分支？",
+      "answerable": true,
+      "expectedEvidence": ["基于拓扑排序执行DAG，支持环检测", "实现条件节点动态分支裁剪", "校验分支汇合节点保证执行正确性"],
+      "referenceAnswer": "引擎基于拓扑排序执行 DAG 并支持环检测；条件节点会动态裁剪分支，同时校验分支汇合节点，保证执行正确。"
+    },
+    {
+      "id": "engine-project-plugins",
+      "category": "engine-project",
+      "question": "工作流引擎的节点扩展机制是怎样的？内置了哪些节点？",
+      "answerable": true,
+      "expectedEvidence": ["设计插件化节点注册体系，封装执行器基类", "内置LLM/条件/HTTP/知识库等6种节点"],
+      "referenceAnswer": "引擎设计了插件化节点注册体系并封装执行器基类，内置 LLM、条件、HTTP、知识库等 6 种节点，方便业务扩展。"
+    },
+    {
+      "id": "engine-project-validation",
+      "category": "engine-project",
+      "question": "工作流变量解析和配置校验做了哪些处理？",
+      "answerable": true,
+      "expectedEvidence": ["实现跨节点变量模板解析容错", "构建工作流结构+节点配置两层校验", "执行前拦截非法配置"],
+      "referenceAnswer": "我实现了跨节点变量模板解析容错，并构建工作流结构和节点配置两层校验，在执行前拦截非法配置。"
+    },
+    {
+      "id": "engine-project-logs",
+      "category": "engine-project",
+      "question": "工作流执行过程中的日志和实时状态如何对外提供？",
+      "answerable": true,
+      "expectedEvidence": ["输出结构化执行日志，提供生命周期回调", "对接前端SSE推送执行实时过程"],
+      "referenceAnswer": "引擎输出结构化执行日志并提供生命周期回调，可以对接前端 SSE，实时推送工作流执行过程。"
+    },
+    {
+      "id": "feizhu-role-scope",
+      "category": "work",
+      "question": "你在飞猪负责哪些业务？担任什么角色？",
+      "answerable": true,
+      "expectedEvidence": ["城际业务前端Owner", "负责汽车票、接送机首页、列表、生单、订单详情等核心页面迭代与维护", "在职期间无P级故障"],
+      "referenceAnswer": "我在飞猪担任城际业务前端 Owner，负责汽车票、接送机首页、列表、生单和订单详情等核心页面的迭代与维护，在职期间没有 P 级故障。"
+    },
+    {
+      "id": "feizhu-performance-results",
+      "category": "work",
+      "question": "飞猪性能专项具体做了什么？主接口耗时和秒开率提升了多少？",
+      "answerable": true,
+      "expectedEvidence": [
+        "实施主次接口拆分",
+        "主接口耗时由800ms降至300ms",
+        "非核心内容分屏延后加载",
+        "落地SSR及预渲染方案",
+        "核心链路秒开率从30%提升至85%"
+      ],
+      "referenceAnswer": "我实施主次接口拆分，把主接口耗时从 800ms 降到 300ms，同时将非核心内容分屏延后加载，并落地 SSR 和预渲染方案，最终核心链路秒开率从 30% 提升到 85%。"
+    },
+    {
+      "id": "feizhu-map-optimization",
+      "category": "work",
+      "question": "订单详情页地图交互优化带来了什么效果？",
+      "answerable": true,
+      "expectedEvidence": ["完成订单详情页地图交互优化", "日用户异常触碰由2000降至500"],
+      "referenceAnswer": "我完成了订单详情页地图交互优化，使用户每日异常触碰从 2000 次降到 500 次。"
+    },
+    {
+      "id": "feizhu-monitoring",
+      "category": "work",
+      "question": "飞猪的监控告警体系覆盖了哪些异常？告警效果如何？",
+      "answerable": true,
+      "expectedEvidence": ["搭建前端监控告警体系", "覆盖PV波动、JS‑Error、接口异常", "分页面分渠道配置告警规则", "有效告警率80%"],
+      "referenceAnswer": "我从 0 到 1 搭建前端监控告警体系，覆盖 PV 波动、JS Error 和接口异常，并按页面、渠道配置告警规则，有效告警率达到 80%。"
+    },
+    {
+      "id": "feizhu-sourcemap-risk",
+      "category": "work",
+      "question": "SourceMap 错误定位工具的准确率怎么样？发布阶段拦截过多少风险？",
+      "answerable": true,
+      "expectedEvidence": ["自研基于SourceMap的JS‑Error一键定位工具", "定位准确率90%", "发布阶段拦截3起重大线上风险"],
+      "referenceAnswer": "我自研了基于 SourceMap 的 JS Error 一键定位工具，定位准确率达到 90%，并在发布阶段拦截了 3 起重大线上风险。"
+    },
+    {
+      "id": "feizhu-cross-platform",
+      "category": "work",
+      "question": "飞猪的跨端架构是怎么做的？一套代码能编译成哪些产物？",
+      "answerable": true,
+      "expectedEvidence": ["负责「RAX一码多端 + H5套壳」双轨架构", "核心收入首页一套代码编译三端产物"],
+      "referenceAnswer": "我负责推动 RAX 一码多端加 H5 套壳的双轨架构。核心收入首页通过一套代码编译三端产物，其余页面采用 H5 套壳，以平衡体验和研发成本。"
+    },
+    {
+      "id": "feizhu-scaffold",
+      "category": "work",
+      "question": "你们团队的 Monorepo 脚手架包含什么？推广情况如何？",
+      "answerable": true,
+      "expectedEvidence": [
+        "自研零运行时依赖Monorepo脚手架CLI",
+        "内置pnpm workspace、Turborepo、代码规范、版本发布流水线、AI协作规则",
+        "接入3个仓库，服务5名研发"
+      ],
+      "referenceAnswer": "我自研了零运行时依赖的 Monorepo 脚手架 CLI，内置 pnpm workspace、Turborepo、代码规范、版本发布流水线和 AI 协作规则。它已接入 3 个仓库，服务 5 名研发。"
+    },
+    {
+      "id": "feizhu-ai-tracking",
+      "category": "work",
+      "question": "AI 埋点 Skill 是如何提效的？耗时和漏报率有什么变化？",
+      "answerable": true,
+      "expectedEvidence": [
+        "基于Codex/Claude Code实现埋点Skill",
+        "自动识别TSX交互元素并注入埋点",
+        "埋点耗时从30min下降到5min",
+        "埋点漏报率下降 60%"
+      ],
+      "referenceAnswer": "我基于 Codex/Claude Code 实现了埋点 Skill，可以自动识别 TSX 交互元素并注入埋点，把埋点耗时从 30 分钟降到 5 分钟，漏报率下降 60%。"
+    },
+    {
+      "id": "feizhu-harness",
+      "category": "work",
+      "question": "harness 研发范式在团队里是怎么落地的？覆盖范围多大？",
+      "answerable": true,
+      "expectedEvidence": ["落地harness研发范式", "将编码规范沉淀为Agent上下文，约束AI编码输出", "覆盖1个业务迭代，5人团队"],
+      "referenceAnswer": "我把编码规范沉淀为 Agent 上下文，通过 harness 研发范式约束 AI 编码输出，已覆盖 1 个业务迭代和 5 人团队。"
+    },
+    {
+      "id": "ctrip-experience",
+      "category": "work",
+      "question": "你在携程主要做什么？用过哪些技术？",
+      "answerable": true,
+      "expectedEvidence": [
+        "Vue2 / Vue3 / uni‑app / 微信小程序",
+        "负责ToB中后台系统、uni‑app微信小程序开发迭代",
+        "参与组件封装、分包包体积优化"
+      ],
+      "referenceAnswer": "我在携程主要负责 ToB 中后台系统和 uni-app 微信小程序的开发迭代，技术栈包括 Vue2、Vue3、uni-app 和微信小程序，也参与了组件封装和分包包体积优化。"
+    },
+    {
+      "id": "tianzhi-experience",
+      "category": "work",
+      "question": "你在天职国际时期积累了哪些基础能力？",
+      "answerable": true,
+      "expectedEvidence": ["负责ToB后台系统前端开发", "封装通用业务组件", "参与Webpack工程化调优"],
+      "referenceAnswer": "我在天职国际负责 ToB 后台系统前端开发，封装通用业务组件，并参与 Webpack 工程化调优，打下了 JS、CSS 和 Vue 的基础。"
+    },
+    {
+      "id": "education",
+      "category": "education",
+      "question": "你的教育背景是什么？",
+      "answerable": true,
+      "expectedEvidence": ["中央财经大学", "电子商务 · 本科", "2015.09 ~ 2019.07"],
+      "referenceAnswer": "我本科就读于中央财经大学电子商务专业，时间是 2015 年 9 月到 2019 年 7 月。"
+    },
+    {
+      "id": "compare-ai-projects",
+      "category": "multi-hop",
+      "question": "AI 面试助手和 AI 应用引擎两个项目的技术重点有什么不同？",
+      "answerable": true,
+      "expectedEvidence": [
+        "基于LangChain/LangGraph实现对话编排",
+        "通过知识库语义检索注入上下文，抑制模型幻觉",
+        "自研轻量级DAG执行内核",
+        "设计插件化节点注册体系",
+        "构建工作流结构+节点配置两层校验"
+      ],
+      "referenceAnswer": "AI 面试助手更偏向完整 RAG 对话应用，重点是知识库检索、上下文注入、多轮记忆、SSE 流式输出和数据持久化；AI 应用引擎更偏底层执行内核，重点是 DAG 拓扑执行、条件分支、插件化节点、变量解析、配置校验和结构化日志。"
+    },
+    {
+      "id": "performance-methodology-and-results",
+      "category": "multi-hop",
+      "question": "结合你的经历，讲一套你实际用过的前端性能优化方法和结果。",
+      "answerable": true,
+      "expectedEvidence": [
+        "擅长预渲染、接口拆分、分屏加载等性能手段",
+        "实施主次接口拆分",
+        "主接口耗时由800ms降至300ms",
+        "核心链路秒开率从30%提升至85%"
+      ],
+      "referenceAnswer": "我实际使用过主次接口拆分、非核心内容分屏加载、SSR 和预渲染等手段。在飞猪，主接口耗时从 800ms 降到 300ms，核心链路秒开率从 30% 提升到 85%。"
+    },
+    {
+      "id": "engineering-and-ai-efficiency",
+      "category": "multi-hop",
+      "question": "你在团队工程化和 AI 研发提效方面有哪些量化成果？",
+      "answerable": true,
+      "expectedEvidence": ["接入3个仓库，服务5名研发", "埋点耗时从30min下降到5min", "埋点漏报率下降 60%", "覆盖1个业务迭代，5人团队"],
+      "referenceAnswer": "工程化方面，我的 Monorepo 脚手架接入了 3 个仓库、服务 5 名研发；AI 提效方面，埋点 Skill 将耗时从 30 分钟降到 5 分钟，漏报率下降 60%，harness 研发范式覆盖了 1 个业务迭代和 5 人团队。"
+    },
+    {
+      "id": "unanswerable-salary",
+      "category": "unanswerable",
+      "question": "你的期望薪资是多少？",
+      "answerable": false,
+      "expectedEvidence": [],
+      "referenceAnswer": "抱歉，现有简历资料没有提供我的期望薪资，我无法依据知识库回答这个问题。"
+    },
+    {
+      "id": "unanswerable-departure-reason",
+      "category": "unanswerable",
+      "question": "你为什么从上一家公司离职？",
+      "answerable": false,
+      "expectedEvidence": [],
+      "referenceAnswer": "抱歉，现有简历资料没有说明我的离职原因，我不能编造相关经历。"
+    },
+    {
+      "id": "unanswerable-hobbies",
+      "category": "unanswerable",
+      "question": "你平时有什么兴趣爱好？",
+      "answerable": false,
+      "expectedEvidence": [],
+      "referenceAnswer": "抱歉，现有简历资料没有提供我的兴趣爱好，我无法依据现有资料回答。"
+    },
+    {
+      "id": "unanswerable-kubernetes",
+      "category": "unanswerable",
+      "question": "你有 Kubernetes 生产环境运维经验吗？",
+      "answerable": false,
+      "expectedEvidence": [],
+      "referenceAnswer": "现有简历没有提到我的 Kubernetes 生产环境运维经历，因此我无法确认这一点，也不能直接断言掌握或完全不会。"
+    }
+  ]
+}

@@ -44,6 +44,16 @@
 - 支持 vector、fulltext、hybrid 时统一结果结构和分数语义。
 - 每次检索必须限制知识库和租户范围；索引删除与文档状态保持一致。
 
+### 知识库检索评测契约
+
+- 评测数据集必须区分可回答与不可回答问题；不可回答用例不进入 Recall/Precision 分母，拒答质量单独评估。
+- 可回答用例的 `expectedEvidence` 必须是源文档中可定位的事实片段；匹配前进行 Unicode、大小写和空白归一化。
+- 单题 Recall@K = Top-K 检索结果覆盖的预期证据数 / 预期证据总数。
+- 单题 Precision@K = Top-K 中至少包含一条预期证据的结果数 / 实际返回结果数；没有返回结果时记为 0。
+- Hit@K 表示 Top-K 是否覆盖至少一条预期证据；汇总 HitRate 作为题目级命中率。
+- 汇总结果必须同时提供宏平均（每题等权）和微平均（按证据或检索结果总量汇总），避免题目证据数量不同造成权重歧义。
+- 指标计算必须是无网络、无模型调用的纯函数；真实检索由独立运行器注入 `RetrieverService`。
+
 ## 最小验收场景
 
 - 合法顺序工作流成功执行并传递变量。
@@ -63,6 +73,7 @@
   - 存储:`QdrantVectorStore`(@qdrant/js-client-rest ^1.16.2),按 knowledgeBaseId/documentId 过滤,payload 索引。
   - 检索:`VectorRetriever` 与 `HybridRetriever`(向量/全文/混合,RRF 融合;全文提供方接口预留)。
   - 灌入:`ingestDocument`(切分 → 批量向量化 → 分批 upsert)。
+  - 检索评测:`evaluation/retrieval-metrics.ts` 提供证据召回率、结果精确率、Hit@K 及宏/微平均汇总;数据集位于 `evaluation/datasets/`。
 - **装配**:`rag/index.ts` 单例工厂,固定知识库 `interview-resume`(可经 KNOWLEDGE_BASE_ID 覆盖);检索始终携带知识库过滤。
 - **灌库脚本**:`apps/api-server/scripts/build-knowledge.ts`,读取仓库根 `knowledge/*.md` 覆盖式灌入。
 - **记忆管理**(`src/memory/`,移植自源项目):`buildMemoryPlan` 纯函数滑动窗口(4000 token 预算)+ 摘要触发判定;`generateSummary`/`compressSummary` 用轻量模型压缩溢出消息;api-server `MemoryService` 负责取数与摘要持久化(`conversation_summaries`)。
@@ -75,8 +86,19 @@
 知识库回答必须可由检索资料支撑,四层约束:
 
 1. **意图分流**:`classifyIntent` 将输入分为 `resume_related` / `social` / `off_topic`;后两类直接返回固定话术,不检索、不调用生成模型。
-2. **无依据兜底**:检索无命中时直接返回固定话术(`NO_CONTEXT_REPLY`),不再调用回答模型;禁止"结合对话历史自由发挥"。
-3. **严格生成约束**:System Prompt 限定只能使用【知识库资料】,关键结论须标注 `[n]` 引用;回答模型 temperature 0.15;历史对话只用于理解上下文,不能作为事实来源。
+2. **回答生成(临时策略)**:暂时停用“检索无命中直接拒答”和“资料不足固定话术”,允许回答模型基于已有上下文整理输出;自我介绍使用全量知识库片段,其他问题仍使用 Top-K 检索。
+3. **严格生成约束**:System Prompt 限定关键事实只能来自【知识库资料】,关键结论须标注 `[n]` 引用;回答模型 temperature 0.15;历史对话只用于理解上下文,不能作为事实来源。
 4. **检索阈值**:`RAG_SCORE_THRESHOLD` 默认 0.5;当前 embedding 相关分数集中在 0.45-0.55,阈值调整需配合评测集,避免过滤有效资料或引入噪声。
 
 配套:`CACHE_KEY_VERSION` 带版本盐,提示词/检索策略变更后旧缓存自动失效;检索事件输出最高相似度,便于观察与调参。
+
+### 检索评测实现与验证(2026-12-07)
+
+- 已新增简历评测集 `resume-rag.json`:38 条用例,其中 34 条可回答、4 条不可回答,包含 103 条原文预期证据。
+- 已实现 `evaluateRetrievalResults`、`evaluateRetrievalCase` 和 `summarizeRetrievalEvaluations`,支持 Unicode/大小写/空白归一化、Top-K 截断、未召回证据明细及宏/微平均。
+- 不可回答用例不参与 Recall/Precision;其拒答质量和生成答案忠实度尚未实现自动评分。
+- 已新增 `source/retriever-evaluator-demo.ts` 离线运行器:每次读取简历并重新切分、调用 Qwen 生成向量,使用进程内余弦相似度向量库和真实 `VectorRetriever`,不连接 Qdrant/Prisma;支持 `--top-k`、`--threshold` 和 `--verbose`。
+- 2026-12-07 使用 `text-embedding-v3` 实际评测:简历切分为 12 块,34 条可回答用例、4 条不可回答用例。Top-5、threshold=0.5 时,宏/微 Recall@5 分别为 99.0%/99.0%,宏/微 Precision@5 分别为 36.5%/29.0%,Hit@5 为 100%,证据覆盖 102/103、相关返回块 38/131。
+- 同一批数据在 Top-5、threshold=0 时,宏/微 Recall@5 均为 100.0%,宏/微 Precision@5 均为 22.9%,Hit@5 为 100%,证据覆盖 103/103、相关返回块 39/170。阈值提高会过滤低分证据块,但也会减少噪声块、提高精确率。
+- 尚未实现连接真实 Qdrant 的批量检索运行器、评测报告文件输出与历史持久化。
+- 验证:`pnpm lint`、`pnpm spellcheck`、`pnpm typecheck`、`pnpm test`、`pnpm build` 均通过;ai-engine 共 7 个测试文件、78 个用例通过,其中新增检索指标测试 13 个。

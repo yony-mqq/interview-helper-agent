@@ -2,9 +2,23 @@ import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 
 import { createChatModel } from '../llm/chatModel'
 import { classifyIntent, type IntentCategory } from '../llm/intent'
-import { buildSystemPrompt, NO_CONTEXT_REPLY, OFF_TOPIC_REPLY, SOCIAL_REPLY } from '../llm/systemPrompt'
+import { buildSystemPrompt, OFF_TOPIC_REPLY, SOCIAL_REPLY } from '../llm/systemPrompt'
 import { retrieveRelevantChunks } from '../rag'
 import type { ChatInput, ChatStreamEvent } from '../types/chatEvents'
+
+/** 自我介绍需要覆盖完整履历，不能只依赖 Top-K 相似片段 */
+const SELF_INTRODUCTION_TOP_K = 1000
+
+/** 判断是否为自我介绍类问题，避免“介绍项目”等普通问题误走全量检索 */
+export function isSelfIntroductionQuestion(question: string): boolean {
+  const normalized = question.replace(/\s+/g, '')
+  return [
+    /自我(?:介绍|推荐)/,
+    /(?:介绍|说说|讲讲)(?:一下|下)?(?:你自己|自己|您自己)/,
+    /(?:个人|职业|从业)(?:介绍|简介|背景)/,
+    /^(?:你|您)(?:是|叫)谁/,
+  ].some(pattern => pattern.test(normalized))
+}
 
 /**
  * LangGraph 编排的面试问答流水线:
@@ -12,7 +26,7 @@ import type { ChatInput, ChatStreamEvent } from '../types/chatEvents'
  *
  * 防幻觉设计:
  * 1. social / off_topic 直接走固定话术,不检索、不调用生成模型
- * 2. 检索无命中时直接返回固定兜底话术,不再让模型"自由发挥"
+ * 2. 自我介绍检索全量知识库,由回答模型统一整理
  * 3. 回答模型只允许依据检索到的资料,并要求标注引用编号
  */
 const InterviewState = Annotation.Root({
@@ -31,7 +45,9 @@ const graph = new StateGraph(InterviewState)
     return { thought: intent.thought, category: intent.category }
   })
   .addNode('retrieve', async (state: InterviewStateType) => {
-    const chunks = await retrieveRelevantChunks(state.question, 5)
+    const chunks = isSelfIntroductionQuestion(state.question)
+      ? await retrieveRelevantChunks(state.question, SELF_INTRODUCTION_TOP_K, 0)
+      : await retrieveRelevantChunks(state.question, 5)
     const context = chunks.map((chunk, index) => `[${index + 1}] ${chunk.title}\n${chunk.content}`).join('\n\n')
     return { context, topScore: chunks[0]?.score ?? 0 }
   })
@@ -76,22 +92,30 @@ export async function* runInterviewAgent(input: ChatInput): AsyncGenerator<ChatS
 
   yield { type: 'tool_call', name: 'knowledge_search', input: input.question }
 
-  // ── 检索无命中:固定兜底,禁止模型自由回答 ────────────────
-  if (!state.context) {
-    yield { type: 'tool_result', name: 'knowledge_search', output: '未检索到相关内容，返回固定兜底话术' }
-    yield { type: 'content', content: NO_CONTEXT_REPLY }
-    yield { type: 'done' }
-    return
-  }
+  // 暂时停用“检索无命中直接拒答”，让模型根据已有上下文整理输出。
+  // if (!state.context) {
+  //   yield { type: 'tool_result', name: 'knowledge_search', output: '未检索到相关内容，返回固定兜底话术' }
+  //   yield { type: 'content', content: NO_CONTEXT_REPLY }
+  //   yield { type: 'done' }
+  //   return
+  // }
 
   yield {
     type: 'tool_result',
     name: 'knowledge_search',
-    output: `检索到相关文档片段（最高相似度 ${state.topScore.toFixed(2)}）`,
+    output: state.context
+      ? `检索到相关文档片段（最高相似度 ${state.topScore.toFixed(2)}）`
+      : '未检索到相关文档片段，交由模型基于现有上下文整理',
   }
 
   // ── 严格依据资料生成:低温度 + 引用要求 ──────────────────
-  const systemContent = buildSystemPrompt({ summary: input.summary, context: state.context })
+  const systemContent = buildSystemPrompt({
+    summary: input.summary,
+    context: state.context,
+    taskInstruction: isSelfIntroductionQuestion(input.question)
+      ? '这是自我介绍请求。请综合全部【知识库资料】整理完整、连贯的自我介绍，突出技术能力、项目经验和代表性成果，不要只复述单个片段。'
+      : undefined,
+  })
   const model = createChatModel({
     ...(input.model ? { model: input.model } : {}),
     temperature: 0.15,
