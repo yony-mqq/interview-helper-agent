@@ -84,9 +84,11 @@ if [ "$DO_BACKEND" = 1 ]; then
   docker push "$IMAGE_REPO:$IMAGE_TAG"
   docker push "$IMAGE_REPO:latest"
 
-  echo "→ [2/2] 同步 compose 与备份脚本到 $SERVER_HOST:$DEPLOY_DIR"
+  echo "→ [2/2] 同步 compose、调试覆盖与备份脚本到 $SERVER_HOST:$DEPLOY_DIR"
   scp -i "$SERVER_SSH_KEY" -o StrictHostKeyChecking=accept-new \
     "$SCRIPT_DIR/docker-compose.prod.yml" "$SERVER_USER@$SERVER_HOST:$DEPLOY_DIR/docker-compose.yml"
+  scp -i "$SERVER_SSH_KEY" \
+    "$SCRIPT_DIR/docker-compose.debug.yml" "$SERVER_USER@$SERVER_HOST:$DEPLOY_DIR/docker-compose.debug.yml"
   scp -i "$SERVER_SSH_KEY" "$SCRIPT_DIR/backup.sh" "$SERVER_USER@$SERVER_HOST:$DEPLOY_DIR/backup.sh"
 
   echo "→ [2/2] 服务器拉取镜像并重启 api-server"
@@ -96,7 +98,9 @@ if [ "$DO_BACKEND" = 1 ]; then
 set -e
 cd "$DEPLOY_DIR"
 chmod +x backup.sh
+test -f docker-compose.debug.yml
 export API_IMAGE='$IMAGE_REPO:$IMAGE_TAG'
+export COMPOSE_FILE="docker-compose.yml:docker-compose.debug.yml"
 docker compose pull api-server
 docker compose up -d api-server
 echo "\$API_IMAGE" > .deployed-image

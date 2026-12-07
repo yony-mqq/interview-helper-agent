@@ -9,6 +9,7 @@
 | --------------------------------- | ----------------------------------------------------------------------------------------------- | -------------- |
 | `../.github/workflows/deploy.yml` | 生产发布流水线:质量门禁 → 前端上 OSS / 后端推 ACR → SSH 重启 → 健康检查                         | GitHub Actions |
 | `docker-compose.prod.yml`         | 生产 Compose 真源,CI 每次发布同步为服务器上的 `/opt/interview-agent/docker-compose.yml`         | 服务器         |
+| `docker-compose.debug.yml`        | 调试覆盖配置:数据库仅绑定服务器回环地址,供本地经 SSH 隧道访问                                   | 服务器         |
 | `nginx/api.mqqyony.xyz.conf`      | nginx 站点配置:SSL 终结 + `/api/` 反代 + SSE 关缓冲 + 20m 上传体积;由 compose 挂载进 nginx 容器 | 服务器(容器)   |
 | `server-init.sh`                  | 服务器一次性初始化(幂等):装 Docker、建目录、生成 `.env` 模板、检查必填项                        | 服务器         |
 | `backup.sh`                       | PostgreSQL 逻辑备份 + Qdrant 集合快照,各保留最近 14 份                                          | 服务器 crontab |

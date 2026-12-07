@@ -1,0 +1,11 @@
+# 本地调试数据库覆盖配置:
+# 将 PostgreSQL / Qdrant 仅映射到服务器回环地址,本地通过 SSH 隧道访问。
+# 由 CI 同步到 /opt/interview-agent/docker-compose.debug.yml,禁止绑定 0.0.0.0。
+services:
+  postgres:
+    ports:
+      - '127.0.0.1:15432:5432'
+
+  qdrant:
+    ports:
+      - '127.0.0.1:16333:6333'

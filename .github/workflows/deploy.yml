@@ -212,14 +212,14 @@ jobs:
       # /opt/interview-agent/nginx/api.mqqyony.xyz.conf
       # 正好对应 docker-compose.prod.yml 里 nginx 服务挂载的 ./nginx/...conf
       # =====================================================================
-      - name: 同步生产配置(Compose + 备份脚本 + Nginx)到服务器
+      - name: 同步生产配置(Compose + 调试覆盖 + 备份脚本 + Nginx)到服务器
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: 22
-          source: deploy/docker-compose.prod.yml,deploy/backup.sh,deploy/nginx/
+          source: deploy/docker-compose.prod.yml,deploy/docker-compose.debug.yml,deploy/backup.sh,deploy/nginx/
           target: ${{ env.DEPLOY_DIR }}/
           strip_components: 1
 
@@ -253,7 +253,10 @@ jobs:
             test -f docker-compose.prod.yml || { echo "scp 未同步到 docker-compose.prod.yml,请检查上一步日志"; exit 1; }
             # Compose 与备份脚本以仓库为唯一真源
             mv -f docker-compose.prod.yml docker-compose.yml
+            test -f docker-compose.debug.yml || { echo "scp 未同步到 docker-compose.debug.yml,请检查上一步日志"; exit 1; }
             chmod +x backup.sh
+            # 调试覆盖文件只把数据库端口绑定到服务器 127.0.0.1,供 SSH 隧道访问
+            export COMPOSE_FILE="docker-compose.yml:docker-compose.debug.yml"
             echo "部署镜像:$API_IMAGE_FULL"
             # shell 环境变量优先级高于 .env,compose 用本次指定的 tag 启动
             export API_IMAGE="$API_IMAGE_FULL"
