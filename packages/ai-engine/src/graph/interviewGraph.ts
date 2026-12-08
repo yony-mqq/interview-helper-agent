@@ -2,7 +2,7 @@ import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 
 import { createChatModel } from '../llm/chatModel'
 import { classifyIntent, type IntentCategory } from '../llm/intent'
-import { buildSystemPrompt, OFF_TOPIC_REPLY, SOCIAL_REPLY } from '../llm/systemPrompt'
+import { buildSystemPrompt, NO_CONTEXT_REPLY, OFF_TOPIC_REPLY, SOCIAL_REPLY } from '../llm/systemPrompt'
 import { retrieveRelevantChunks } from '../rag'
 import type { ChatInput, ChatStreamEvent } from '../types/chatEvents'
 
@@ -18,6 +18,11 @@ export function isSelfIntroductionQuestion(question: string): boolean {
     /(?:个人|职业|从业)(?:介绍|简介|背景)/,
     /^(?:你|您)(?:是|叫)谁/,
   ].some(pattern => pattern.test(normalized))
+}
+
+/** 空上下文不能交给模型自由生成，避免把模型预训练知识当成候选人事实 */
+export function hasKnowledgeContext(context: string): boolean {
+  return context.trim().length > 0
 }
 
 /**
@@ -92,20 +97,18 @@ export async function* runInterviewAgent(input: ChatInput): AsyncGenerator<ChatS
 
   yield { type: 'tool_call', name: 'knowledge_search', input: input.question }
 
-  // 暂时停用“检索无命中直接拒答”，让模型根据已有上下文整理输出。
-  // if (!state.context) {
-  //   yield { type: 'tool_result', name: 'knowledge_search', output: '未检索到相关内容，返回固定兜底话术' }
-  //   yield { type: 'content', content: NO_CONTEXT_REPLY }
-  //   yield { type: 'done' }
-  //   return
-  // }
+  // 检索为空或检索服务异常时禁止调用模型，否则模型会用预训练知识编造履历。
+  if (!hasKnowledgeContext(state.context)) {
+    yield { type: 'tool_result', name: 'knowledge_search', output: '未检索到可用的知识库资料，停止生成' }
+    yield { type: 'content', content: NO_CONTEXT_REPLY }
+    yield { type: 'done' }
+    return
+  }
 
   yield {
     type: 'tool_result',
     name: 'knowledge_search',
-    output: state.context
-      ? `检索到相关文档片段（最高相似度 ${state.topScore.toFixed(2)}）`
-      : '未检索到相关文档片段，交由模型基于现有上下文整理',
+    output: `检索到相关文档片段（最高相似度 ${state.topScore.toFixed(2)}）`,
   }
 
   // ── 严格依据资料生成:低温度 + 引用要求 ──────────────────
@@ -113,7 +116,7 @@ export async function* runInterviewAgent(input: ChatInput): AsyncGenerator<ChatS
     summary: input.summary,
     context: state.context,
     taskInstruction: isSelfIntroductionQuestion(input.question)
-      ? '这是自我介绍请求。请综合全部【知识库资料】整理完整、连贯的自我介绍，突出技术能力、项目经验和代表性成果，不要只复述单个片段。'
+      ? '这是自我介绍请求。请只综合全部【知识库资料】整理完整、连贯的自我介绍，突出技术能力、项目经验和代表性成果。资料未明确写出的学历、公司、项目、技能和成果必须省略，禁止根据姓名、学校或职业常识补全。'
       : undefined,
   })
   const model = createChatModel({

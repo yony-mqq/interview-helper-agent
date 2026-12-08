@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isSelfIntroductionQuestion } from '../interviewGraph'
+import { hasKnowledgeContext, isSelfIntroductionQuestion } from '../interviewGraph'
 
 describe('isSelfIntroductionQuestion', () => {
   it('识别常见自我介绍表达', () => {
@@ -13,5 +13,16 @@ describe('isSelfIntroductionQuestion', () => {
   it('不把普通项目介绍误判为自我介绍', () => {
     expect(isSelfIntroductionQuestion('介绍一下接送列表架构')).toBe(false)
     expect(isSelfIntroductionQuestion('介绍一个你主导的项目')).toBe(false)
+  })
+})
+
+describe('hasKnowledgeContext', () => {
+  it('空上下文必须阻止模型生成', () => {
+    expect(hasKnowledgeContext('')).toBe(false)
+    expect(hasKnowledgeContext('   \n')).toBe(false)
+  })
+
+  it('存在检索资料时允许模型整理', () => {
+    expect(hasKnowledgeContext('[1] 工作经历')).toBe(true)
   })
 })

@@ -7,6 +7,7 @@ const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000 // 7 天过期
 const MAX_QUERY_LENGTH = 100 // 只缓存短问题
 // 提示词/检索策略变更时递增版本号,旧缓存自动失效
 const CACHE_KEY_VERSION = process.env.CACHE_KEY_VERSION ?? 'v3'
+const ANSWER_POLICY_VERSION = 'v4'
 
 function md5(text: string): string {
   return crypto.createHash('md5').update(text, 'utf-8').digest('hex')
@@ -14,7 +15,7 @@ function md5(text: string): string {
 
 /** 带版本盐的缓存键,避免策略升级后继续命中旧答案 */
 function cacheKey(query: string): string {
-  return md5(`${CACHE_KEY_VERSION}:${query.trim().toLowerCase()}`)
+  return md5(`${ANSWER_POLICY_VERSION}:${CACHE_KEY_VERSION}:${query.trim().toLowerCase()}`)
 }
 
 /**

@@ -4,12 +4,12 @@ import { buildSystemPrompt, NO_CONTEXT_REPLY, SYSTEM_PROMPT } from '../systemPro
 
 describe('SYSTEM_PROMPT 防幻觉约束', () => {
   it('要求只依据知识库资料并标注引用', () => {
-    expect(SYSTEM_PROMPT).toContain('只能依据下方【知识库资料】')
-    expect(SYSTEM_PROMPT).toContain('[1][2]')
+    expect(SYSTEM_PROMPT).toContain('下方【知识库资料】是唯一事实来源')
+    expect(SYSTEM_PROMPT).toContain('只能引用实际存在的资料编号')
     expect(SYSTEM_PROMPT).toContain('禁止编造')
   })
 
-  it('暂时停用资料不足时的固定兜底话术', () => {
+  it('不要求模型在资料不足时自行输出固定兜底话术', () => {
     expect(SYSTEM_PROMPT).not.toContain(NO_CONTEXT_REPLY)
   })
 })
